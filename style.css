@@ -727,7 +727,7 @@ button {
 
 .answer.is-correct {
   --accent: #18D6A0;
-  color: color-mix(in srgb, #18D6A0 52%, #000);
+  color: #18D6A0;
   border-color: #18D6A0;
   background: color-mix(in srgb, #18D6A0 13%, #fff);
   animation: correct-bounce 0.6s ease;
@@ -745,7 +745,7 @@ button {
 
 .answer.is-wrong {
   --accent: #FF6A58;
-  color: color-mix(in srgb, #FF6A58 66%, #000);
+  color: #FF6A58;
   border-color: #FF6A58;
   background: color-mix(in srgb, #FF6A58 12%, #fff);
   animation: wrong-shake 0.46s ease;
@@ -798,16 +798,16 @@ button {
   margin: clamp(10px, 2.2svh, 26px) 0 0;
   color: #2a7298;
   text-align: center;
-  font-size: clamp(15px, min(2vw, 3svh), 27px);
+  font-size: clamp(20px, min(5vw, 4svh), 27px);
   font-weight: 700;
 }
 
 .feedback.is-success {
-  color: color-mix(in srgb, #18D6A0 52%, #000);
+  color: #18D6A0;
 }
 
 .feedback.is-error {
-  color: color-mix(in srgb, #FF6A58 66%, #000);
+  color: #FF6A58;
 }
 
 .confetti {
