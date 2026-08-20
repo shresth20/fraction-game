@@ -1,0 +1,276 @@
+/* ===========================================================================
+   animations.css - every keyframe the game uses, and the reduced-motion
+   fallback that switches all of them off.
+
+   Keyframes are shared on purpose: a page that wants an existing entrance
+   reuses its name rather than declaring another one. Which element plays which
+   animation is decided in style.css and responsive.css; this file only says
+   what each movement is.
+
+   Contents
+     1. start screen
+     2. page and card entrances
+     3. the melon
+     4. answer moments
+     5. the counting lesson
+     6. rewards
+     7. reduced motion
+   ======================================================================== */
+
+/* ========================================================= 1. start screen */
+
+@keyframes melon-hover {
+  0%,
+  100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-14px) rotate(4deg); }
+}
+
+@keyframes start-dot-bounce {
+  0%,
+  100% { opacity: 0.45; transform: translateY(0) scale(0.86); }
+  40% { opacity: 1; transform: translateY(-11px) scale(1); }
+}
+
+/* A slow pulse is the invitation to tap. It starts only once the button has
+   finished arriving, so the two movements never overlap. */
+@keyframes start-button-breathe {
+  0%,
+  100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.035); }
+}
+
+/* ============================================ 2. page and card entrances = */
+
+/* The melon card arriving in the stacked layout: it is positioned by transform
+   there, so the entrance has to carry the centring with it. */
+@keyframes card-arrive {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -42%) scale(0.45) rotate(-7deg);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+}
+
+/* The same arrival for the side-by-side layout, where the card sits in a grid
+   column and needs no centring transform. */
+@keyframes card-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-7deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1.04) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* Options and pictures are dealt out one after another - the stagger comes
+   from a per-card delay in the stylesheet, not from separate keyframes. */
+@keyframes answer-deal {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes card-deal {
+  from { opacity: 0; transform: translateY(28px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ============================================================= 3. the melon */
+
+@keyframes melon-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-25deg);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.08) rotate(6deg);
+  }
+  82% {
+    transform: scale(0.96) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+/* The melon steps forward as the counting lesson opens. */
+@keyframes melon-focus {
+  0% { transform: scale(0.95); }
+  58% { transform: scale(1.055) rotate(-2deg); }
+  100% { transform: scale(1); }
+}
+
+@keyframes victory-wiggle {
+  0%, 100% { transform: rotate(0) scale(1); }
+  25% { transform: rotate(-5deg) scale(1.04); }
+  50% { transform: rotate(4deg) scale(1.06); }
+  75% { transform: rotate(-2deg) scale(1.03); }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0) rotate(0);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.2) rotate(80deg);
+  }
+}
+
+/* ======================================================= 4. answer moments =
+   Right and wrong both get a movement of their own, so the answer is legible
+   before any text is read.
+   ======================================================================== */
+
+@keyframes correct-bounce {
+  0%,
+  100% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-11px) scale(1.04); }
+  70% { transform: translateY(2px) scale(0.98); }
+}
+
+@keyframes correct-pop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  42% { transform: translateY(-9px) scale(1.035); }
+  72% { transform: translateY(2px) scale(0.99); }
+}
+
+/* Two shakes: the answer buttons are small and take a sharper one, the picture
+   cards are large and take a wider, slower one. */
+@keyframes wrong-shake {
+  0%,
+  100% { transform: translateX(0); }
+  20% { transform: translateX(-9px) rotate(-2deg); }
+  40% { transform: translateX(9px) rotate(2deg); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(5px); }
+}
+
+@keyframes card-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-10px) rotate(-1.5deg); }
+  40% { transform: translateX(10px) rotate(1.5deg); }
+  60% { transform: translateX(-7px); }
+  80% { transform: translateX(5px); }
+}
+
+/* ==================================================== 5. counting lesson = */
+
+@keyframes lesson-enter {
+  from { opacity: 0; transform: translateX(30px) scale(0.98); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes divider-draw {
+  from { width: 0; opacity: 0; }
+  to { width: 86%; opacity: 1; }
+}
+
+/* The fraction assembles a part at a time: the card, then the numerator, then
+   the line and the denominator once every piece has been counted. */
+@keyframes fraction-card-in {
+  from { opacity: 0; scale: 0.58; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes fraction-number-in {
+  from { opacity: 0; transform: translateY(7px) scale(0.7); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes fraction-line-in {
+  from { opacity: 0; transform: scaleX(0); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+/* ============================================================= 6. rewards = */
+
+@keyframes confetti-fall {
+  to {
+    opacity: 0.95;
+    transform: translate(var(--x), 105svh) rotate(var(--r));
+  }
+}
+
+@keyframes burst-out {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.25); }
+}
+
+/* A piece thrown from a correct card. Three stops rather than two, because the
+   middle one is the apex: out and up fast on an ease-out, then out and down on
+   an ease-in, which is what a thrown thing does. It holds full opacity until
+   it is well past the apex, so the burst is read as confetti falling and not
+   as a glow fading. */
+@keyframes card-burst-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.12, 0.82, 0.3, 1);
+  }
+  12% { opacity: 1; }
+  46% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--ax)), calc(-50% + var(--ay))) scale(1.06)
+      rotate(calc(var(--spin) * 0.45));
+    animation-timing-function: cubic-bezier(0.42, 0.02, 0.72, 0.62);
+  }
+  78% { opacity: 0.92; }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0.82)
+      rotate(var(--spin));
+  }
+}
+
+@keyframes card-burst-ring {
+  0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.35); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+}
+
+@keyframes completion-glow {
+  0%, 100% { filter: brightness(1); transform: scale(1); }
+  50% { filter: brightness(1.12); transform: scale(1.015); }
+}
+
+/* ====================================================== 7. reduced motion =
+   Movements are collapsed rather than removed. Everything still runs, and
+   still fires the events the game waits on, but it arrives immediately - so a
+   child who has asked for less motion sees the same game, not a broken one.
+   The JavaScript reads the same media query and shortens its own timings to
+   match; see animations.js.
+   ======================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}

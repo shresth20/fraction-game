@@ -1,0 +1,2452 @@
+/* ===========================================================================
+   style.css - design tokens, the shell every page sits in, the chrome pages
+   share, and then one block per page type.
+
+   Layout that changes with the viewport lives in responsive.css; keyframes and
+   the reduced-motion fallback live in animations.css. Both load after this
+   file, so they can override it.
+
+   Per-page rules are scoped to the screen's own class - `.screen--slice-quiz`,
+   `.screen--picture-quiz` - which is what lets two pages share class names
+   like `.progress` or `.prompt-banner` without reaching into each other. Add a
+   page type, add a scope; nothing already here has to move.
+
+   Contents
+     1. fonts and tokens
+     2. reset
+     3. shell and sky
+     4. start screen
+     5. screens (page in, page out)
+     6. shared chrome - header band and progress, prompt banner, footer band
+        and its buttons, skip button, confetti
+     7. page: slice quiz
+     8. page: picture quiz
+     9. page: pair quiz
+    10. travelling pieces (appended to <body>, so deliberately unscoped)
+   ======================================================================== */
+
+/* ==================================================== 1. fonts and tokens =
+   The two faces are self-hosted, so the game does not depend on a font CDN
+   being reachable; the start screen waits on document.fonts.ready either way.
+
+   Lilita One is the display face - one weight, already heavy, so the titles
+   that use it ask for 400 rather than letting the browser fake a bold. Nunito
+   is variable, so a single file covers every weight the reading text wants.
+   ====================================================================== */
+
+@font-face {
+  font-family: "Lilita One";
+  src: url("../assets/fonts/lilita_one/lilitaone-regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nunito";
+  src:
+    url("../assets/fonts/nunito/nunito-variablefont_wght.ttf") format("truetype-variations"),
+    url("../assets/fonts/nunito/nunito-variablefont_wght.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nunito";
+  src:
+    url("../assets/fonts/nunito/nunito-italic-variablefont_wght.ttf") format("truetype-variations"),
+    url("../assets/fonts/nunito/nunito-italic-variablefont_wght.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  /* Titles and headings; everything that is read rather than announced. */
+  --font-display: "Lilita One", "Trebuchet MS", sans-serif;
+  --font-text: "Nunito", "Trebuchet MS", sans-serif;
+
+  --ink: #111820;
+  --blue: #25aef2;
+  --blue-dark: #1688d5;
+  --paper: #fffefc;
+  --shadow: #acd9f4;
+  --green: #20b962;
+  --red: #ed5260;
+
+  /* Shell padding shrinks with the viewport so the page always fits. */
+  --shell-pad-y: clamp(10px, 3svh, 24px);
+  --shell-pad-x: clamp(12px, 2.5vw, 28px);
+
+  /* The two chrome bands. The progress strip along the top of a page and the
+     button strip along the bottom are the same height on every page of the
+     game and in every state of a page, so neither moves or resizes as the
+     child goes from one level - or one section - to the next.
+
+     Section 1 is the one page with no `.game-meta` and no `.page-actions` in
+     its markup: in landscape its board is a two-column grid, and an in-flow
+     header would become a column of it. So it reserves the same two strips
+     with padding instead, and its progress bar and its button are placed
+     inside them - see section 7. */
+  --chrome-header-h: clamp(20px, 2.8svh, 28px);
+  /* The breathing space between a band and the board, above and below alike -
+     one value, so the board is inset by the same amount at both ends. */
+  --chrome-gap: clamp(8px, 1.6svh, 14px);
+
+  /* Every button that stands in the footer strip is this size - Next, Finish
+     and Play again alike - so the strip cannot change height with the word on
+     the button, and the last level of a section does not sit differently from
+     the ones before it. */
+  --action-pad-y: clamp(9px, 1.3svh, 13px);
+  --action-pad-x: clamp(24px, 2.4vw, 34px);
+  --action-border: clamp(3px, 0.4vw, 4px);
+  --action-font: clamp(18px, min(1.4vw, 2.4svh), 20px);
+  /* What those four add up to. The buttons carry an explicit line-height of
+     1.2 so this is the height they actually are, which is what lets section 1
+     centre its button in the footer strip without a wrapper to centre it in. */
+  --action-h: calc(
+    var(--action-font) * 1.2 + 2 * var(--action-pad-y) + 2 * var(--action-border)
+  );
+
+  /* The footer strip is the button plus the same clearance above and below it,
+     rather than a height of its own - so it can never be trimmed to less than
+     the button standing in it, drop shadow and all, however short the screen
+     gets. */
+  --chrome-footer-pad: clamp(4px, 0.9svh, 10px);
+  --chrome-footer-h: calc(var(--action-h) + 2 * var(--chrome-footer-pad));
+}
+
+/* =============================================================== 2. reset = */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow-x: hidden;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 15% 18%, rgba(255, 255, 255, 0.92) 0 5%, transparent 18%),
+    radial-gradient(circle at 88% 80%, rgba(255, 255, 255, 0.75) 0 4%, transparent 20%),
+    linear-gradient(145deg, #f8fdff 0%, #dff3ff 48%, #ccecff 100%);
+  font-family: var(--font-text);
+}
+
+button {
+  font: inherit;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ======================================================= 3. shell and sky = */
+
+.game-shell {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr;
+  justify-items: center;
+  align-items: center;
+  /* `safe` keeps content reachable if it ever exceeds the viewport. */
+  align-items: safe center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: var(--shell-pad-y) var(--shell-pad-x);
+}
+
+/* Fixed (not absolute) so the blobs never add scrollable overflow, which lets
+   the shell skip `overflow: hidden` and simply scroll if content ever spills. */
+.game-shell::before,
+.game-shell::after {
+  position: fixed;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.42);
+  content: "";
+  filter: blur(1px);
+}
+
+.game-shell::before {
+  width: 36vw;
+  height: 36vw;
+  top: -22vw;
+  right: -5vw;
+}
+
+.game-shell::after {
+  width: 28vw;
+  height: 28vw;
+  bottom: -18vw;
+  left: -8vw;
+}
+
+.sky-decoration {
+  position: absolute;
+  width: 82px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.56);
+  filter: blur(2px);
+}
+
+.sky-decoration::before,
+.sky-decoration::after {
+  position: absolute;
+  bottom: 0;
+  border-radius: 50%;
+  background: inherit;
+  content: "";
+}
+
+.sky-decoration::before {
+  width: 40px;
+  height: 40px;
+  left: 12px;
+}
+
+.sky-decoration::after {
+  width: 31px;
+  height: 31px;
+  right: 8px;
+}
+
+.sky-decoration--one {
+  top: 14%;
+  left: 8%;
+}
+
+.sky-decoration--two {
+  top: 24%;
+  right: 7%;
+  transform: scale(0.72);
+}
+
+/* ======================================================== 4. start screen =
+   Sits over the whole game until the child taps. While the font and the voice
+   clip load it shows three bouncing dots; once they are in, the dots give way
+   to the button. Everything here uses the game palette so the screen reads as
+   the same world the pages live in, just before they open.
+   ======================================================================== */
+
+.start-screen {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--shell-pad-y) var(--shell-pad-x);
+  background:
+    radial-gradient(circle at 18% 20%, rgba(255, 255, 255, 0.95) 0 6%, transparent 22%),
+    radial-gradient(circle at 84% 78%, rgba(255, 255, 255, 0.8) 0 5%, transparent 24%),
+    linear-gradient(150deg, #f8fdff 0%, #dff3ff 46%, #ccecff 100%);
+  transition: opacity 0.55s ease, transform 0.6s cubic-bezier(0.3, 0.9, 0.25, 1);
+}
+
+/* Scaling up as it fades hands the screen off to the game underneath rather
+   than simply switching it off. */
+.start-screen.is-dismissed {
+  opacity: 0;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+
+.start-screen__panel {
+  display: grid;
+  /* The dots and the button share the `cue` row, so swapping one for the other
+     never nudges the title sitting above them. */
+  grid-template-areas:
+    "melon"
+    "title"
+    "tagline"
+    "cue";
+  justify-items: center;
+  max-width: min(620px, 100%);
+  text-align: center;
+}
+
+.start-screen__melon {
+  font-size: clamp(64px, min(11vw, 16svh), 132px);
+  line-height: 1;
+  animation: melon-hover 3.1s ease-in-out infinite;
+}
+
+.start-screen__title {
+  margin: clamp(10px, 2.4svh, 22px) 0 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: clamp(28px, min(5.4vw, 7svh), 62px);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.start-screen__tagline {
+  margin: clamp(6px, 1.4svh, 12px) 0 0;
+  color: #3bc6ff;
+  font-size: clamp(14px, min(2vw, 2.8svh), 24px);
+  font-weight: 600;
+}
+
+.start-screen__loading,
+.start-button {
+  grid-area: cue;
+  margin: clamp(18px, 4svh, 40px) 0 0;
+}
+
+.start-screen__melon { grid-area: melon; }
+.start-screen__title { grid-area: title; }
+.start-screen__tagline { grid-area: tagline; }
+
+.start-screen__loading {
+  display: flex;
+  gap: clamp(8px, 1.2vw, 13px);
+  align-items: center;
+  transition: opacity 0.28s ease, transform 0.32s ease;
+}
+
+.start-dot {
+  width: clamp(12px, 1.5vw, 18px);
+  height: clamp(12px, 1.5vw, 18px);
+  border-radius: 50%;
+  animation: start-dot-bounce 1.05s ease-in-out infinite;
+}
+
+.start-dot:nth-child(1) { background: #3bc6ff; }
+.start-dot:nth-child(2) { background: #18d6a0; animation-delay: 0.14s; }
+.start-dot:nth-child(3) { background: #ffa93a; animation-delay: 0.28s; }
+
+/* Loaded: the dots step out, the button pops in on the same beat. Visibility is
+   what takes the hidden one out of the way - display would kill the animation,
+   and opacity alone would leave an invisible button in the tab order. */
+.start-screen.is-loaded .start-screen__loading {
+  opacity: 0;
+  transform: scale(0.8);
+  visibility: hidden;
+}
+
+.start-button {
+  padding: clamp(13px, 2svh, 19px) clamp(30px, 4.5vw, 58px);
+  border: clamp(4px, 0.55vw, 5px) solid var(--ink);
+  border-radius: 999px;
+  color: var(--ink);
+  background: #ffdf50;
+  box-shadow:
+    0 clamp(6px, 0.9vw, 9px) 0 #ffa93a,
+    clamp(5px, 0.7vw, 8px) clamp(10px, 1.3vw, 15px) 0 rgba(79, 151, 194, 0.2);
+  cursor: pointer;
+  font-size: clamp(17px, min(2.3vw, 3.2svh), 30px);
+  font-weight: 700;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(16px) scale(0.9);
+  transition:
+    opacity 0.34s ease,
+    transform 0.5s cubic-bezier(0.2, 1.4, 0.35, 1),
+    box-shadow 0.18s ease;
+}
+
+.start-screen.is-loaded .start-button {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  animation: start-button-breathe 2.4s ease-in-out 0.6s infinite;
+}
+
+.start-button:hover:not(:disabled),
+.start-button:focus-visible:not(:disabled) {
+  box-shadow:
+    0 clamp(9px, 1.2vw, 12px) 0 #ffa93a,
+    clamp(5px, 0.7vw, 8px) clamp(13px, 1.7vw, 19px) 0 rgba(79, 151, 194, 0.24);
+}
+
+.start-button:focus-visible {
+  outline: 4px solid rgba(26, 145, 230, 0.32);
+  outline-offset: 5px;
+}
+
+.start-button:active:not(:disabled) {
+  animation: none;
+  transform: translateY(4px) scale(0.98);
+  box-shadow:
+    0 2px 0 #ffa93a,
+    clamp(3px, 0.4vw, 5px) clamp(5px, 0.7vw, 8px) 0 rgba(79, 151, 194, 0.18);
+}
+
+/* ============================================================= 5. screens =
+   One page is on stage at a time. A page change is one movement: the answered
+   screen leaves upwards, the next arrives from below. Levels within a section
+   do not use this - they rebuild their own contents in place, which is the
+   choreography those levels were designed around.
+   ======================================================================== */
+
+.screen {
+  position: relative;
+  z-index: 1;
+  transition:
+    opacity 0.34s ease,
+    transform 0.42s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.screen.is-entering {
+  opacity: 0;
+  transform: translateY(18px) scale(0.985);
+}
+
+.screen.is-leaving {
+  opacity: 0;
+  transform: translateY(-14px) scale(0.985);
+  pointer-events: none;
+}
+
+/* ====================================================== 6. shared chrome =
+   Rules every page can rely on. Anything a single page needs differently is
+   overridden inside that page's block, never changed here.
+   ======================================================================== */
+
+/* -------------------------------------------------- header band, progress --
+   The strip the progress bar stands in. Its height is the token, not the bar
+   inside it, so the band is the same depth on every page whatever state the
+   bar is in - and the board below it starts at the same place each time.
+   ---------------------------------------------------------------------- */
+
+.game-meta {
+  display: flex;
+  width: 100%;
+  height: var(--chrome-header-h);
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: var(--chrome-gap);
+}
+
+.progress {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 10px;
+  color: #32769c;
+  font-size: clamp(12px, 1.3vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.progress__track {
+  width: clamp(74px, 10vw, 118px);
+  height: 12px;
+  flex: none;
+  overflow: hidden;
+  border: 2px solid rgba(21, 118, 165, 0.25);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* Width comes from the level record, so the bar cannot disagree with the
+   label beside it. */
+.progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #25b8f3, #44d79b);
+}
+
+/* --------------------------------------------------------- prompt banner --
+   The sentence the child is answering. Where a page has a voice clip the
+   banner is driven by it - see the slice quiz block below - but the shape and
+   colour are the same everywhere.
+   ---------------------------------------------------------------------- */
+
+.prompt-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: clamp(4px, 0.55vw, 5px) solid var(--ink);
+  border-radius: clamp(18px, 2vw, 24px);
+  color: white;
+  margin:10px;
+  background: linear-gradient(180deg, #35bcfa 0%, #20a4ee 100%);
+  box-shadow: 10px 12px 0 rgba(76, 157, 205, 0.22);
+}
+
+.prompt-title {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(21px, min(3.2vw, 5svh), 48px);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-shadow:
+    -2px -2px 0 #23465d,
+    2px -2px 0 #23465d,
+    -2px 2px 0 #23465d,
+    2px 2px 0 #23465d;
+}
+
+.prompt-rays {
+  color: white;
+  font-size: clamp(20px, 2.6vw, 34px);
+  line-height: 1;
+}
+
+/* --------------------------------------------- footer band, next button --
+   Every page ends at a button, and the strip that button stands in is the
+   same depth everywhere - reserved whether the button is showing or not, so
+   the board does not shift when a finished level offers the way on. Section 1
+   pins its button into the strip absolutely; sections 2 and 3 have a
+   `.page-actions` element that is the strip.
+
+   Next, Finish and Play again are all one size, taken from the action tokens,
+   so which button a level ends at cannot change the height of the strip.
+   ---------------------------------------------------------------------- */
+
+.page-actions {
+  display: flex;
+  width: 100%;
+  min-height: var(--chrome-footer-h);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: var(--chrome-gap);
+}
+
+.lesson-next,
+.replay-button {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(6px, 0.8vw, 10px);
+  padding: var(--action-pad-y) var(--action-pad-x);
+  border: var(--action-border) solid var(--ink);
+  border-radius: 999px;
+  color: white;
+  cursor: pointer;
+  font-size: var(--action-font);
+  font-weight: 700;
+  line-height: 1.2;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lesson-next {
+  background: linear-gradient(180deg, #35bcfa 0%, #1f9fe9 100%);
+  box-shadow:
+    0 clamp(5px, 0.7vw, 7px) 0 #106e9f,
+    clamp(4px, 0.6vw, 7px) clamp(9px, 1.1vw, 13px) 0 rgba(79, 151, 194, 0.2);
+  transform: translateY(10px) scale(0.94);
+  transition:
+    opacity 0.32s ease,
+    transform 0.42s cubic-bezier(0.2, 1.3, 0.35, 1),
+    box-shadow 0.18s ease;
+}
+
+/* Offered in place of Next on the last level of a section, so it is the same
+   button in every measurement that touches the strip - only the colour and
+   the way it arrives are its own. */
+.replay-button {
+  border-color: #126f9e;
+  background: linear-gradient(180deg, #31b8f3, #1598dc);
+  box-shadow: 0 clamp(4px, 0.6vw, 5px) 0 #0e6c9d;
+  transform: translateY(8px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease,
+    filter 0.2s ease;
+}
+
+.replay-button:hover,
+.replay-button:focus-visible {
+  filter: brightness(1.08);
+}
+
+.lesson-next__arrow {
+  font-size: 1.15em;
+  line-height: 1;
+  transition: transform 0.22s ease;
+}
+
+.lesson-next:hover:not(:disabled),
+.lesson-next:focus-visible:not(:disabled) {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow:
+    0 clamp(8px, 1vw, 10px) 0 #106e9f,
+    clamp(4px, 0.6vw, 7px) clamp(12px, 1.4vw, 16px) 0 rgba(79, 151, 194, 0.22);
+}
+
+.lesson-next:hover:not(:disabled) .lesson-next__arrow,
+.lesson-next:focus-visible:not(:disabled) .lesson-next__arrow {
+  transform: translateX(3px);
+}
+
+.lesson-next:focus-visible {
+  outline: 4px solid rgba(26, 145, 230, 0.32);
+  outline-offset: 4px;
+}
+
+.lesson-next:active:not(:disabled) {
+  transform: translateY(3px) scale(0.99);
+  box-shadow:
+    0 2px 0 #106e9f,
+    3px 5px 0 rgba(79, 151, 194, 0.16);
+}
+
+/* -------------------------------------------------------------- rewards --
+   Both layers are fixed to the viewport and mounted once in the shell, so a
+   celebration is never clipped by whichever page happens to be on stage.
+   ---------------------------------------------------------------------- */
+
+.confetti,
+.mini-bursts {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti__piece {
+  --x: 0px;
+  --r: 0deg;
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  width: 12px;
+  height: 22px;
+  border-radius: 3px;
+  background: var(--confetti-color);
+  animation: confetti-fall var(--duration) cubic-bezier(0.25, 0.7, 0.45, 1) forwards;
+}
+
+.burst-particle {
+  --tx: 0px;
+  --ty: 0px;
+  position: fixed;
+  z-index: 21;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--particle-color);
+  animation: burst-out 0.72s ease-out forwards;
+}
+
+/* One card's burst, wrapped so it can be tidied away without disturbing the
+   bursts thrown after it - see cardConfetti() in animations.js. `contents`
+   because the wrapper is bookkeeping and must not become a box of its own. */
+.card-burst {
+  display: contents;
+}
+
+/* The burst one card throws when it is picked correctly. Every piece is placed
+   at the middle of the card and then moves entirely in `translate`, so the
+   layer never reflows while thirty-four of them are in the air; the arc is in
+   the keyframes, and the fan, the spin and the timing are per-piece variables
+   set in animations.js. `-50%` on both axes is folded into the transform
+   rather than set as a margin, so the piece turns about its own centre. */
+.card-burst__piece {
+  --ax: 0px;
+  --ay: 0px;
+  --tx: 0px;
+  --ty: 0px;
+  --spin: 0deg;
+  --duration: 1.2s;
+  position: fixed;
+  z-index: 21;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--burst-color, #3ad46f);
+  box-shadow: 0 1px 3px rgba(23, 63, 44, 0.18);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  animation: card-burst-fly var(--duration) forwards;
+  will-change: transform, opacity;
+}
+
+/* The turning ribbons. Squared off and twice as tall as they are wide, so the
+   spin actually shows - a circle looks the same at every angle. */
+.card-burst__piece--ribbon {
+  border-radius: 2px;
+}
+
+/* One soft pulse of green out from under the pieces, so the burst reads as
+   coming off the card rather than as landing on it. */
+.card-burst__ring {
+  --ring-size: 180px;
+  position: fixed;
+  z-index: 20;
+  width: var(--ring-size);
+  height: var(--ring-size);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(58, 212, 111, 0.34) 0%,
+    rgba(58, 212, 111, 0.16) 52%,
+    rgba(58, 212, 111, 0) 72%
+  );
+  transform: translate(-50%, -50%) scale(0.35);
+  animation: card-burst-ring 0.62s cubic-bezier(0.18, 0.86, 0.32, 1) forwards;
+}
+
+/* A quiet way past the rest of a section. Fixed to the viewport and mounted
+   once in index.html, so it stays put while the pages change under it. The
+   outline pill is borrowed from the picture quiz's section chip, so it reads
+   as a label rather than a second call to action beside Next. */
+
+.skip-button {
+  position: fixed;
+  /* Over the confetti (20), under the flying slices (50) and the start screen
+     (60), which has to cover it until the game begins. */
+  z-index: 30;
+  right: clamp(10px, 2vw, 22px);
+  bottom: clamp(10px, 1.6svh, 20px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 15px;
+  border: 3px solid #1d6f99;
+  border-radius: 999px;
+  color: #1d6f99;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 3px 0 rgba(29, 111, 153, 0.28);
+  cursor: pointer;
+  font-size: clamp(12px, 1.3vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.72;
+  transition: opacity 0.2s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* `hidden` has to beat the `display` above, or the button stays on screen
+   through the last section - where app.js has hidden it because there is
+   nothing left to skip, and where a tap on it does nothing. */
+.skip-button[hidden] {
+  display: none;
+}
+
+.skip-button:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.skip-button:focus-visible {
+  outline: 4px solid rgba(26, 145, 230, 0.32);
+  outline-offset: 4px;
+  opacity: 1;
+}
+
+.skip-button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(29, 111, 153, 0.28);
+}
+
+.skip-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ==================================================== 7. page: slice quiz =
+   A watermelon cut into equal slices, four fractions to choose from, and - if
+   the pick is wrong - a guided count of the pieces.
+
+   The stacked (portrait) layout is here; the side-by-side one is in
+   responsive.css. Everything is scoped to the screen, which is also the board:
+   `.screen--slice-quiz.is-ready` is one element carrying both.
+   ======================================================================== */
+
+.screen--slice-quiz {
+  /* Every offset below is derived from these, so nothing can drift apart.
+     The top one is the shared header band: this page has no `.game-meta` to
+     stand in, so it reserves the same strip the other two pages get from that
+     element, and drops the progress bar into it below. */
+  --board-pad-top: calc(var(--chrome-header-h) + var(--chrome-gap));
+  /* Height drives the card; width follows it so the round melon always fills
+     the frame instead of floating in a letterboxed white box. */
+  --card-h: clamp(200px, 30svh, 355px);
+  --card-w: min(100%, calc(var(--card-h) * 1.18));
+  --card-h-intro: clamp(250px, 40svh, 480px);
+  --card-w-intro: min(100%, calc(var(--card-h-intro) * 1.18));
+  --stack-gap: clamp(12px, 3svh, 30px);
+
+  width: min(1280px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: var(--board-pad-top);
+  /* The footer strip, reserved from the moment the page mounts rather than
+     when the button appears in it. It used to be added by `.is-explaining` and
+     `.is-next-ready`, which meant the whole board lifted the moment a level
+     was answered; held open all the way through, the button arrives into a
+     space that was already there. */
+  padding-bottom: calc(var(--chrome-footer-h) + var(--chrome-gap));
+}
+
+/* Placed rather than laid out: in landscape this board is a two-column grid,
+   and a header in the flow would become a column of it. Absolute inside the
+   strip reserved above, so the bar sits where the other pages put it and the
+   board below starts at the same height. It waits for the board and arrives
+   with it. */
+.screen--slice-quiz .progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: var(--chrome-header-h);
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.4s ease 1.45s, transform 0.4s ease 1.45s;
+}
+
+.screen--slice-quiz.is-ready .progress {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ------------------------------------------------------------ melon card -- */
+
+.screen--slice-quiz .picture-card {
+  position: absolute;
+  z-index: 3;
+  top: 30%;
+  left: 50%;
+  /* Flex, not grid: a percentage height on the melon then resolves against the
+     card's real height instead of the grid row's intrinsic (square) height,
+     which is what used to push the melon out through the bottom edge. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--card-w-intro);
+  height: var(--card-h-intro);
+  border: clamp(4px, 0.6vw, 6px) solid var(--ink);
+  border-radius: clamp(24px, 3vw, 38px);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: clamp(10px, 1.6vw, 20px) clamp(12px, 1.8vw, 22px) 0 var(--shadow);
+  transform: translate(-50%, -50%) scale(1) rotate(0);
+  animation: card-arrive 0.72s cubic-bezier(0.2, 1.2, 0.4, 1) forwards;
+  transition:
+    top 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
+    width 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
+    height 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
+    border-radius 0.9s ease,
+    box-shadow 0.9s ease,
+    transform 0.9s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.screen--slice-quiz.is-ready .picture-card {
+  top: var(--board-pad-top);
+  width: var(--card-w);
+  height: var(--card-h);
+  border-radius: clamp(20px, 2.4vw, 32px);
+  box-shadow: clamp(8px, 1.1vw, 14px) clamp(10px, 1.3vw, 16px) 0 var(--shadow);
+  transform: translate(-50%, 0) scale(1) rotate(0);
+  animation: none;
+}
+
+.screen--slice-quiz .watermelon {
+  width: 88%;
+  height: 88%;
+  overflow: visible;
+  animation: melon-pop 1.1s cubic-bezier(0.25, 0.8, 0.2, 1) 0.15s both;
+}
+
+.screen--slice-quiz .spark {
+  position: absolute;
+  color: #28adef;
+  font-size: clamp(22px, 3vw, 35px);
+  opacity: 0;
+}
+
+.screen--slice-quiz .spark--one {
+  top: 17%;
+  left: 9%;
+  animation: twinkle 1.4s ease 0.55s;
+}
+
+.screen--slice-quiz .spark--two {
+  right: 8%;
+  bottom: 18%;
+  color: #8bd53b;
+  animation: twinkle 1.4s ease 0.8s;
+}
+
+/* ------------------------------------------------------------- quiz side -- */
+
+.screen--slice-quiz .quiz-content {
+  width: 100%;
+  /* Reserves exactly the space the absolutely positioned card occupies. */
+  margin-top: calc(var(--card-h) + var(--stack-gap));
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(35px);
+  transition: opacity 0.55s ease 1.25s, transform 0.65s cubic-bezier(0.2, 0.8, 0.3, 1) 1.25s;
+}
+
+.screen--slice-quiz.is-ready .quiz-content {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* The banner is the spoken prompt: it waits here, arrives with the voice
+   track, then folds away when the voice finishes. app.js owns the classes and
+   the --speech / --banner-h values. */
+.screen--slice-quiz .prompt-banner {
+  width: min(850px, 100%);
+  min-height: clamp(52px, 9svh, 86px);
+  gap: clamp(14px, 4vw, 46px);
+  margin: 0 auto clamp(14px, 3svh, 28px);
+  padding: clamp(9px, 1.4svh, 15px) clamp(16px, 2.5vw, 30px);
+  opacity: 0;
+  transform: translateY(-16px) scale(0.94);
+  transition:
+    opacity 0.4s ease,
+    transform 0.5s cubic-bezier(0.2, 1.15, 0.35, 1);
+}
+
+.screen--slice-quiz .prompt-banner.is-speaking {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Fills left to right exactly in step with the clip's currentTime. */
+.screen--slice-quiz .prompt-banner::after {
+  --speech-inset: clamp(10px, 1.4vw, 18px);
+
+  position: absolute;
+  bottom: clamp(5px, 0.9svh, 9px);
+  left: var(--speech-inset);
+  width: calc(var(--speech, 0) * (100% - 2 * var(--speech-inset)));
+  height: clamp(3px, 0.5svh, 5px);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.82);
+  opacity: 0;
+  content: "";
+  transition: opacity 0.25s ease;
+}
+
+.screen--slice-quiz .prompt-banner.is-speaking::after {
+  opacity: 0.85;
+}
+
+/* Pins the measured height so the collapse below has a value to animate from. */
+.screen--slice-quiz .prompt-banner.is-collapsing {
+  max-height: var(--banner-h);
+  overflow: hidden;
+}
+
+.screen--slice-quiz .prompt-banner.is-spoken {
+  max-height: 0;
+  min-height: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  opacity: 0;
+  transform: translateY(-12px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.3s ease,
+    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1),
+    max-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    min-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    margin-bottom 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    padding 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    border-width 0.46s cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+/* ----------------------------------------------------------- answer row -- */
+
+.screen--slice-quiz .answers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 2.4vw, 40px);
+  width: 100%;
+  /* The listening state below scales this wrapper rather than the cards, so it
+     never fights the per-card deal-in and exit transforms. Scaling from the top
+     edge keeps the row hanging off the banner as it shrinks back. */
+  transform-origin: 50% 0;
+  transition:
+    transform 0.72s cubic-bezier(0.22, 0.9, 0.24, 1),
+    opacity 0.55s ease,
+    filter 0.55s ease;
+}
+
+/* While the prompt is being spoken the option row steps back - a little
+   smaller, a little quieter, slightly desaturated and not clickable. There is
+   then only one thing moving on screen, which is the sentence being read out.
+   When the banner folds away the row comes forward again on the same easing, so
+   the grow and the fold read as one movement. `is-listening` is set the moment
+   a level's options are built, before the first paint, so a level opens with
+   the row already held back instead of shrinking in front of the child. */
+.screen--slice-quiz.is-listening .answers {
+  opacity: 0.62;
+  transform: translateY(clamp(4px, 0.9svh, 10px)) scale(0.9);
+  filter: saturate(0.72);
+  pointer-events: none;
+}
+
+.screen--slice-quiz .answer {
+  --accent: #20bdd4;
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: clamp(84px, 15svh, 158px);
+  place-items: center;
+  padding: clamp(8px, 1.2svh, 12px) clamp(10px, 1.6vw, 20px) clamp(12px, 1.8svh, 18px);
+  border: clamp(4px, 0.55vw, 5px) solid var(--ink);
+  border-radius: clamp(18px, 2.4vw, 28px);
+  color: var(--ink);
+  background: linear-gradient(155deg, #ffffff 0%, #fbfbfb 100%);
+  box-shadow:
+    0 clamp(8px, 1.1vw, 12px) 0 var(--accent),
+    clamp(8px, 1.1vw, 12px) clamp(12px, 1.7vw, 18px) 0 rgba(79, 151, 194, 0.18);
+  cursor: pointer;
+  outline: none;
+  transform: translateY(0);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.25s ease;
+}
+
+.screen--slice-quiz .answer--pink { --accent: #ff5266; }
+.screen--slice-quiz .answer--green { --accent: #80d82b; }
+.screen--slice-quiz .answer--purple { --accent: #a95bea; }
+
+/* Opening a level deals the four options out one after another instead of
+   swapping them in place, so a new question reads as a fresh set of choices.
+   `:where` keeps this at .answer specificity so the answered-state animations
+   below still win, and `backwards` (not `both`) releases opacity when the
+   entrance ends - otherwise the dimming of the unpicked options is overridden. */
+:where(.screen--slice-quiz.is-ready) .answer {
+  animation: answer-deal 0.72s cubic-bezier(0.2, 0.85, 0.3, 1) calc(1.32s + var(--i, 0) * 0.13s) backwards;
+}
+
+.screen--slice-quiz .answer:hover:not(:disabled),
+.screen--slice-quiz .answer:focus-visible:not(:disabled) {
+  transform: translateY(-7px);
+  box-shadow:
+    0 clamp(12px, 1.6vw, 17px) 0 var(--accent),
+    clamp(8px, 1.1vw, 12px) clamp(15px, 2.1vw, 22px) 0 rgba(79, 151, 194, 0.2);
+}
+
+.screen--slice-quiz .answer:focus-visible {
+  outline: 5px solid rgba(26, 145, 230, 0.28);
+  outline-offset: 5px;
+}
+
+.screen--slice-quiz .answer:active:not(:disabled) {
+  transform: translateY(7px);
+  box-shadow:
+    0 5px 0 var(--accent),
+    8px 10px 0 rgba(79, 151, 194, 0.15);
+}
+
+/* The numerals on the option cards are display type, not reading text, so
+   they take the title face - and its single weight, rather than a faked bold. */
+.screen--slice-quiz .fraction {
+  display: grid;
+  width: clamp(48px, min(6vw, 9svh), 92px);
+  grid-template-rows: 1fr 6px 1fr;
+  align-items: center;
+  justify-items: stretch;
+  font-family: var(--font-display);
+  font-size: clamp(30px, min(5vw, 7.5svh), 67px);
+  font-weight: 400;
+  line-height: 0.8;
+}
+
+.screen--slice-quiz .fraction::before {
+  grid-row: 2;
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: currentColor;
+  content: "";
+}
+
+.screen--slice-quiz .fraction__top,
+.screen--slice-quiz .fraction__bottom {
+  text-align: center;
+}
+
+.screen--slice-quiz .fraction__top {
+  grid-row: 1;
+  padding-bottom: 8px;
+}
+
+.screen--slice-quiz .fraction__bottom {
+  grid-row: 3;
+  padding-top: 8px;
+}
+
+.screen--slice-quiz .answer__icon {
+  position: absolute;
+  top: clamp(7px, 1vw, 12px);
+  right: clamp(8px, 1.1vw, 14px);
+  display: grid;
+  width: clamp(22px, 2.6vw, 30px);
+  height: clamp(22px, 2.6vw, 30px);
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+  font-size: clamp(15px, 1.8vw, 21px);
+  font-weight: 700;
+  opacity: 0;
+  transform: scale(0);
+  transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.screen--slice-quiz .answer.is-correct {
+  --accent: #18d6a0;
+  color: #18d6a0;
+  border-color: #18d6a0;
+  background: color-mix(in srgb, #18d6a0 13%, #fff);
+  animation: correct-bounce 0.6s ease;
+}
+
+.screen--slice-quiz .answer.is-correct .answer__icon {
+  background: #18d6a0;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.screen--slice-quiz .answer.is-correct .answer__icon::before {
+  content: "\2713";
+}
+
+.screen--slice-quiz .answer.is-wrong {
+  --accent: #ff6a58;
+  color: #ff6a58;
+  border-color: #ff6a58;
+  background: color-mix(in srgb, #ff6a58 12%, #fff);
+  animation: wrong-shake 0.46s ease;
+}
+
+.screen--slice-quiz .answer.is-wrong .answer__icon {
+  background: #ff6a58;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.screen--slice-quiz .answer.is-wrong .answer__icon::before {
+  content: "\00d7";
+}
+
+.screen--slice-quiz .answer.is-dimmed {
+  opacity: 0.46;
+}
+
+/* Leaving a level fades the answered row out before the next one is built, so
+   the options are never swapped in place underneath the child. The colours of
+   the picked answer stay put through the fade - what goes away is the row they
+   just answered, not four white cards standing in for it. The incoming set is
+   dealt back in from opacity 0 by `answer-deal` above. */
+.screen--slice-quiz.is-answers-leaving .answer {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+}
+
+.screen--slice-quiz .feedback {
+  min-height: clamp(20px, 3.2svh, 32px);
+  margin: clamp(10px, 2.2svh, 26px) 0 0;
+  color: #2a7298;
+  text-align: center;
+  font-size: clamp(20px, min(5vw, 4svh), 27px);
+  font-weight: 700;
+}
+
+.screen--slice-quiz .feedback.is-success { color: #18d6a0; }
+.screen--slice-quiz .feedback.is-error { color: #ff6a58; }
+
+/* --------------------------------------------------------- answer states --
+   A wrong answer becomes a short visual lesson. A correct answer becomes a
+   celebration. These rules deliberately sit after the layout above so they
+   apply in both the stacked and the side-by-side version of the page.
+   ---------------------------------------------------------------------- */
+
+.screen--slice-quiz .extraction-covers path,
+.screen--slice-quiz .slice-erasers path {
+  fill: #fff;
+  opacity: 0;
+  transition: opacity 0.26s ease;
+}
+
+.screen--slice-quiz .extraction-covers path.is-extracted {
+  opacity: 1;
+}
+
+.screen--slice-quiz .slice-erasers path {
+  stroke: #484646;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.screen--slice-quiz .slice-erasers path.is-erased {
+  opacity: 1;
+}
+
+.screen--slice-quiz.is-transitioning .quiz-content {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(24px) scale(0.97);
+  transition-delay: 0s;
+  transition-duration: 0.3s;
+}
+
+.screen--slice-quiz.is-explaining .quiz-content {
+  display: none;
+}
+
+.screen--slice-quiz.is-transitioning .progress,
+.screen--slice-quiz.is-explaining .progress {
+  opacity: 0;
+  transform: translateY(-8px);
+  transition-delay: 0s;
+}
+
+.screen--slice-quiz.is-transitioning .picture-card,
+.screen--slice-quiz.is-explaining .picture-card {
+  z-index: 7;
+  box-shadow:
+    clamp(12px, 1.8vw, 22px) clamp(16px, 2.2vw, 28px) 0 var(--shadow),
+    0 24px 50px rgba(32, 126, 173, 0.2);
+}
+
+.screen--slice-quiz.is-explaining .watermelon {
+  animation: melon-focus 0.85s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.screen--slice-quiz .watermelon.is-cleared {
+  opacity: 0;
+  transition: opacity 0.42s ease;
+}
+
+.screen--slice-quiz.is-celebrating .watermelon {
+  animation: victory-wiggle 0.75s ease 0.1s 2;
+}
+
+/* -------------------------------------------------------- counting lesson -- */
+
+.screen--slice-quiz .fraction-lesson {
+  position: relative;
+  width: 100%;
+  margin-top: calc(var(--card-h) + var(--stack-gap));
+  padding: clamp(14px, 2.3vw, 28px);
+  opacity: 0;
+}
+
+.screen--slice-quiz.is-explaining .fraction-lesson {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  animation: lesson-enter 0.65s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.screen--slice-quiz:not(.is-explaining) .fraction-lesson {
+  display: none;
+}
+
+.screen--slice-quiz .lesson-heading {
+  margin-bottom: clamp(10px, 1.8svh, 18px);
+  text-align: center;
+}
+
+.screen--slice-quiz .lesson-heading h2 {
+  margin: 0;
+  color: #153b50;
+  font-family: var(--font-display);
+  font-size: clamp(20px, min(2.2vw, 4svh), 34px);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.screen--slice-quiz .lesson-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(10px, 1.5vw, 22px);
+  min-width: 0;
+}
+
+.screen--slice-quiz .piece-tray {
+  /* pages.js sets --count to the number of pieces this tray holds. */
+  --count: 5;
+  --tray-gap: clamp(5px, 0.9vw, 14px);
+
+  display: flex;
+  min-width: 0;
+  align-items: end;
+  justify-content: center;
+  gap: var(--tray-gap);
+  padding: clamp(5px, 0.9vw, 11px);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(231, 247, 255, 0.45), rgba(217, 241, 252, 0.85));
+}
+
+.screen--slice-quiz .lesson-slice {
+  flex: 0 0 auto;
+  width: min(
+    clamp(58px, min(7vw, 12.5svh), 104px),
+    calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count))
+  );
+  overflow: visible;
+  opacity: 0;
+  filter: drop-shadow(0 5px 3px rgba(37, 103, 132, 0.17));
+  transform: translateY(-5px) scale(0.82);
+  transition:
+    opacity 0.2s ease,
+    transform 0.38s cubic-bezier(0.2, 1.25, 0.3, 1);
+}
+
+.screen--slice-quiz .lesson-slice--outline {
+  width: min(
+    clamp(50px, min(6.2vw, 11svh), 92px),
+    calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count))
+  );
+}
+
+.screen--slice-quiz .lesson-slice.is-placed {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.screen--slice-quiz .lesson-divider {
+  width: 86%;
+  height: 3px;
+  margin: clamp(7px, 1.1svh, 12px) auto;
+  border-radius: 99px;
+  background: repeating-linear-gradient(90deg, #baddea 0 14px, transparent 14px 22px);
+  opacity: 0;
+}
+
+.screen--slice-quiz .fraction-lesson.has-numerator .lesson-divider {
+  animation: divider-draw 0.55s ease forwards;
+}
+
+.screen--slice-quiz .lesson-fraction-card {
+  display: grid;
+  width: clamp(108px, 11vw, 136px);
+  height: clamp(122px, 13vw, 150px);
+  grid-template-rows: 1fr auto 1fr;
+  align-self: center;
+  place-items: center;
+  margin-top: clamp(18px, 3svh, 30px);
+  border: clamp(4px, 0.45vw, 6px) solid var(--ink);
+  border-radius: clamp(22px, 2.2vw, 30px);
+  color: var(--ink);
+  background: linear-gradient(155deg, #fff 0%, #fbfbfb 100%);
+  box-shadow:
+    0 clamp(12px, 1.4vw, 17px) 0 #ff5266,
+    clamp(8px, 1vw, 12px) clamp(17px, 2vw, 23px) 0 rgba(79, 151, 194, 0.18);
+  opacity: 0;
+  scale: 0.58;
+}
+
+/* Same display face as the option cards: this is the fraction those cards were
+   asking for, so the two have to read as the same kind of number. */
+.screen--slice-quiz .lesson-fraction-card__top,
+.screen--slice-quiz .lesson-fraction-card__bottom {
+  font-family: var(--font-display);
+  font-size: clamp(39px, min(4vw, 7svh), 58px);
+  font-weight: 400;
+  line-height: 0.8;
+  opacity: 0;
+  transform: translateY(7px);
+}
+
+.screen--slice-quiz .lesson-fraction-card__top {
+  align-self: end;
+  padding-bottom: 8px;
+}
+
+.screen--slice-quiz .lesson-fraction-card__bottom {
+  align-self: start;
+  padding-top: 8px;
+}
+
+.screen--slice-quiz .lesson-fraction-card__line {
+  width: 58%;
+  height: clamp(4px, 0.45vw, 6px);
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+.screen--slice-quiz.is-explaining .lesson-fraction-card {
+  animation: fraction-card-in 0.5s cubic-bezier(0.2, 1.35, 0.3, 1) 0.35s forwards;
+}
+
+.screen--slice-quiz .fraction-lesson.has-numerator .lesson-fraction-card__top {
+  animation: fraction-number-in 0.38s ease forwards;
+}
+
+.screen--slice-quiz .fraction-lesson.has-denominator .lesson-fraction-card__line {
+  animation: fraction-line-in 0.38s ease forwards;
+}
+
+.screen--slice-quiz .fraction-lesson.has-denominator .lesson-fraction-card__bottom {
+  animation: fraction-number-in 0.42s ease 0.18s forwards;
+}
+
+/* Stands in the footer strip the board reserves, centred across the whole
+   board rather than inside the lesson column. Absolute, so it never shifts the
+   lesson layout, and centred in the strip the same way `.page-actions` centres
+   the button on the other two pages. */
+.screen--slice-quiz .lesson-next {
+  position: absolute;
+  z-index: 8;
+  bottom: var(--chrome-footer-pad);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.screen--slice-quiz.is-next-ready .lesson-next {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+/* ================================================== 8. page: picture quiz =
+   A grid of pictures; tap the ones that show the target fraction. Nothing is
+   spoken here, so the banner simply arrives with the page.
+   ======================================================================== */
+
+.screen--picture-quiz {
+  display: flex;
+  width: min(1080px, 100%);
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Section 2's prompt behaves as section 1's does: it waits off-screen, arrives
+   with the voice, and fills a bar in step with the clip. What it cannot do is
+   fold away - the fraction it carries is the whole question - so when the
+   sentence has been read the panel dissolves instead, leaving the fraction by
+   itself at the top of the screen with no border, no background, nothing. */
+.screen--picture-quiz .prompt-banner {
+  width: min(930px, 100%);
+  min-height: clamp(62px, 10svh, 86px);
+  gap: clamp(18px, 3vw, 38px);
+  padding: 10px clamp(18px, 3vw, 32px);
+  border-radius: clamp(19px, 2vw, 25px);
+  opacity: 0;
+  transform: translateY(-16px) scale(0.94);
+  transition:
+    opacity 0.4s ease,
+    transform 0.5s cubic-bezier(0.2, 1.15, 0.35, 1),
+    background 0.46s ease,
+    border-color 0.46s ease,
+    box-shadow 0.46s ease,
+    min-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    padding 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    gap 0.4s ease;
+}
+
+.screen--picture-quiz .prompt-banner.is-speaking {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Fills left to right exactly in step with the clip's currentTime. */
+.screen--picture-quiz .prompt-banner::after {
+  --speech-inset: clamp(10px, 1.4vw, 18px);
+
+  position: absolute;
+  bottom: clamp(5px, 0.9svh, 9px);
+  left: var(--speech-inset);
+  width: calc(var(--speech, 0) * (100% - 2 * var(--speech-inset)));
+  height: clamp(3px, 0.5svh, 5px);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.82);
+  opacity: 0;
+  content: "";
+  transition: opacity 0.25s ease;
+}
+
+.screen--picture-quiz .prompt-banner.is-speaking::after {
+  opacity: 0.85;
+}
+
+/* Spoken: the panel fades out from under its own contents. The gradient keeps
+   its shape and loses its alpha so it can actually animate. */
+.screen--picture-quiz .prompt-banner.is-spoken {
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  border-color: rgba(17, 24, 32, 0);
+  background: linear-gradient(180deg, rgba(53, 188, 250, 0) 0%, rgba(32, 164, 238, 0) 100%);
+  box-shadow: 10px 12px 0 rgba(76, 157, 205, 0);
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* The sentence has been said, so it goes; the rays go with it. Collapsing the
+   type rather than hiding it keeps the fraction sliding to the centre instead
+   of jumping there. */
+.screen--picture-quiz .prompt-sentence,
+.screen--picture-quiz .prompt-rays {
+  transition: opacity 0.28s ease, font-size 0.44s cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+.screen--picture-quiz .prompt-banner.is-spoken .prompt-sentence,
+.screen--picture-quiz .prompt-banner.is-spoken .prompt-rays {
+  opacity: 0;
+  font-size: 0;
+}
+
+/* Nothing left beside the fraction, so nothing to keep a gap from. */
+.screen--picture-quiz .prompt-banner.is-spoken .prompt-title {
+  gap: 0;
+}
+
+.screen--picture-quiz .prompt-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: clamp(23px, min(3vw, 4.8svh), 42px);
+}
+
+.screen--picture-quiz .prompt-rays {
+  flex: 0 0 auto;
+  font-size: clamp(22px, 2.5vw, 34px);
+}
+
+/* The fraction the child is hunting for, drawn small inside the sentence. It
+   is inked from the start rather than tinted, so growing out of the sentence
+   is a change of size only - the same fraction, never a different colour. */
+.screen--picture-quiz .target-fraction {
+  display: inline-grid;
+  width: 36px;
+  grid-template-rows: 1fr 3px 1fr;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.72em;
+  line-height: 0.8;
+  text-shadow: none;
+  transition:
+    width 0.46s cubic-bezier(0.2, 1.15, 0.35, 1),
+    font-size 0.46s cubic-bezier(0.2, 1.15, 0.35, 1);
+}
+
+/* On its own now, so it can be as big as the question deserves. */
+.screen--picture-quiz .prompt-banner.is-spoken .target-fraction {
+  width: clamp(52px, 6vw, 84px);
+  grid-template-rows: 1fr 5px 1fr;
+  font-size: clamp(40px, min(5.4vw, 7.6svh), 72px);
+}
+
+.screen--picture-quiz .prompt-banner.is-spoken .target-fraction > span:nth-child(2) {
+  height: 5px;
+}
+
+.screen--picture-quiz .target-fraction > span:nth-child(2) {
+  height: 3px;
+  border-radius: 99px;
+  background: currentColor;
+}
+
+/* --------------------------------------------------------- picture cards -- */
+
+/* The cards are squares, so one token is all the sizing they need: it is
+   the width of a column, and `aspect-ratio` turns it into the height too. */
+.screen--picture-quiz .object-grid {
+  /* Trimmed from the 320px the cards used to be, with the same 18px taken back
+     out of their padding below, so the pictures keep their old size while the
+     cards around them shrink. What the trim buys is gutter: the accent bar and
+     the drop shadow both hang outside the card, and with the old gaps they ran
+     straight into the neighbour, so four cards read as one block. */
+  --card-size: clamp(140px, min(39vw, 33.6svh), 302px);
+  display: grid;
+  grid-template-columns: repeat(2, var(--card-size));
+  justify-content: center;
+  /* Row gap clears the 12px accent bar plus the 18px shadow drop; column gap
+     clears the 12px shadow offset, with white left over on both. */
+  gap: clamp(22px, 3.7svh, 36px) clamp(24px, 2.9vw, 36px);
+  /* Scaled from the top edge, so the held-back row hangs off the banner the
+     way the slice quiz's answer row does. */
+  transform-origin: 50% 0;
+  opacity: 0;
+  transition:
+    opacity 0.45s ease,
+    transform 0.72s cubic-bezier(0.22, 0.9, 0.24, 1),
+    filter 0.55s ease;
+}
+
+.screen--picture-quiz.is-ready .object-grid {
+  opacity: 1;
+}
+
+/* While the prompt is spoken the pictures step back - dimmer, smaller, a
+   little desaturated, not tappable - and come forward again on the same easing
+   as the panel dissolving, so the two read as one movement. */
+.screen--picture-quiz.is-listening .object-grid {
+  transform: translateY(clamp(4px, 0.9svh, 10px)) scale(0.94);
+  /* Dimmed through `filter`, not `opacity`: opacity is the entrance fade, and
+     the narration starts on that transition ending. */
+  filter: saturate(0.72) opacity(0.62);
+  pointer-events: none;
+}
+
+.screen--picture-quiz .object-card {
+  --accent: #20bdd4;
+  position: relative;
+  display: grid;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  padding: clamp(5px, 0.7svh, 7px) clamp(6px, 0.8vw, 9px);
+  border: clamp(4px, 0.48vw, 5px) solid var(--ink);
+  border-radius: clamp(21px, 2.4vw, 29px);
+  color: var(--ink);
+  background: linear-gradient(155deg, #fff 0%, #fbfbfb 100%);
+  box-shadow:
+    0 clamp(9px, 1.1vw, 12px) 0 var(--accent),
+    clamp(8px, 1vw, 12px) clamp(14px, 1.6vw, 18px) 0 rgba(79, 151, 194, 0.18);
+  cursor: pointer;
+  outline: none;
+  transform: translateY(0);
+  animation: card-deal 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.1) calc(0.35s + var(--card-index) * 0.12s) backwards;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.24s ease,
+    background 0.24s ease,
+    filter 0.3s ease,
+    opacity 0.42s ease;
+}
+
+.screen--picture-quiz .object-card--pink { --accent: #ff5266; }
+.screen--picture-quiz .object-card--green { --accent: #80d82b; }
+.screen--picture-quiz .object-card--purple { --accent: #a95bea; }
+
+.screen--picture-quiz .object-card:hover:not(:disabled),
+.screen--picture-quiz .object-card:focus-visible:not(:disabled) {
+  transform: translateY(-6px);
+  box-shadow:
+    0 clamp(14px, 1.5vw, 17px) 0 var(--accent),
+    12px 21px 0 rgba(79, 151, 194, 0.2);
+}
+
+.screen--picture-quiz .object-card:focus-visible {
+  outline: 5px solid rgba(26, 145, 230, 0.28);
+  outline-offset: 5px;
+}
+
+.screen--picture-quiz .object-card:active:not(:disabled) {
+  transform: translateY(6px);
+}
+
+.screen--picture-quiz .object-card:disabled {
+  cursor: default;
+}
+
+.screen--picture-quiz .object-card__art {
+  display: grid;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+}
+
+.screen--picture-quiz .object-card__art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.screen--picture-quiz .object-card__status {
+  position: absolute;
+  top: 12px;
+  right: 13px;
+  display: grid;
+  width: clamp(29px, 3vw, 38px);
+  height: clamp(29px, 3vw, 38px);
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: clamp(20px, 2.2vw, 27px);
+  font-weight: 700;
+  opacity: 0;
+  transform: scale(0);
+  transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+/* The one frame in which a wrong picture drops its red. Everything the card
+   transitions is held still, badge included, so it snaps back to unmarked
+   instead of easing there through colours that belong to other states. */
+.screen--picture-quiz .object-card.is-clearing,
+.screen--picture-quiz .object-card.is-clearing .object-card__status {
+  transition: none;
+}
+
+/* This card has already dealt itself in, and it is not to do it twice.
+   `is-wrong` wins the `animation` property with its shake, so dropping that
+   class hands the property back to `card-deal` - which starts over, and
+   `card-deal` opens at opacity 0 behind a stagger delay, so the picture
+   vanishes and deals itself in again. Taking the entrance off the card for
+   good is what stops that; the two verdict animations are excluded so they
+   still play. */
+.screen--picture-quiz .object-card.is-dealt:not(.is-wrong):not(.is-correct) {
+  animation: none;
+}
+
+/* Neither verdict is a pose, so both sit the card back down: a card that was
+   lifted by the pointer does not stay lifted once it has been answered. */
+.screen--picture-quiz .object-card.is-correct,
+.screen--picture-quiz .object-card.is-wrong {
+  transform: translateY(0);
+}
+
+/* Found. It keeps the green borders and the tick, and steps back to a third of
+   its opacity: still legible as the picture that was right, plainly no longer
+   in play. The pop runs at full strength while the fade settles under it, so
+   the card is seen to be answered before it dims. */
+.screen--picture-quiz .object-card.is-correct {
+  --accent: #26c36a;
+  border-color: #168e4c;
+  background: linear-gradient(155deg, #fff, #effff5);
+  opacity: 0.3;
+  cursor: default;
+  animation: correct-pop 0.62s ease;
+}
+
+.screen--picture-quiz .object-card.is-correct .object-card__status {
+  background: var(--green);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.screen--picture-quiz .object-card.is-correct .object-card__status::before {
+  content: "\2713";
+}
+
+.screen--picture-quiz .object-card.is-wrong {
+  --accent: #fa6570;
+  border-color: #df3f4f;
+  background: linear-gradient(155deg, #fff, #fff0f2);
+  animation: card-shake 0.5s ease;
+}
+
+.screen--picture-quiz .object-card.is-wrong .object-card__status {
+  background: var(--red);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.screen--picture-quiz .object-card.is-wrong .object-card__status::before {
+  content: "\00d7";
+}
+
+/* The level is won, so the board is cleared down to the answer: the pictures
+   that were never it fade and shrink away.
+
+   They keep their grid cells while they go, and the grid never closes up. That
+   is deliberate: a card the child found has to stay exactly where they found
+   it, so the board they are left looking at is the board they answered with the
+   near misses lifted off it - not a rearranged one. Taking the empty cells out
+   of the flow would slide the answers to new places under the child's finger.
+
+   `visibility` waits out the fade before it lands, which is what stops a card
+   that is on its way out being tabbed to in the meantime. */
+.screen--picture-quiz.is-complete .object-card:not(.is-correct) {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.84);
+  box-shadow: none;
+  pointer-events: none;
+  transition:
+    opacity 0.42s ease,
+    transform 0.52s cubic-bezier(0.36, 0, 0.66, -0.28),
+    box-shadow 0.3s ease,
+    visibility 0s linear 0.52s;
+}
+
+/* -------------------------------------------------------------- feedback -- */
+
+/* The panel is only there once there is something to say, so it is taken out
+   of the flow: an empty band reserved above the buttons for feedback that has
+   not happened yet just spreads the page for nothing. It floats in the footer
+   area instead - over the foot of the picture row, clear of the action buttons
+   below it, and with no pointer events of its own, so nothing it covers stops
+   being tappable. */
+.screen--picture-quiz .feedback-panel {
+  position: absolute;
+  /* Over the cards. The screen is the stacking context, so this is a local
+     number and does not compete with the fixed layers on the body. */
+  z-index: 2;
+  bottom: clamp(52px, 7svh, 74px);
+  left: 50%;
+  display: flex;
+  width: min(760px, 100%);
+  min-height: clamp(55px, 8svh, 68px);
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding: 9px 20px;
+  border: 3px solid rgba(38, 117, 157, 0.28);
+  border-radius: 20px;
+  color: #2a6888;
+  /* Near-opaque: it now sits over the artwork rather than in a band of its
+     own, and a see-through panel over a picture is hard to read. */
+  background: rgba(255, 255, 255, 0.93);
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    border-color 0.25s ease,
+    color 0.25s ease,
+    background 0.25s ease,
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.screen--picture-quiz .feedback-panel.has-feedback {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.screen--picture-quiz .feedback-panel p {
+  margin: 0;
+  font-size: clamp(15px, min(1.7vw, 2.7svh), 22px);
+  font-weight: 700;
+}
+
+.screen--picture-quiz .feedback-panel__icon {
+  display: none;
+  flex: 0 0 auto;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.screen--picture-quiz .feedback-panel.is-success {
+  border-color: #4cc77e;
+  color: #147e44;
+  background: rgba(239, 255, 245, 0.93);
+}
+
+.screen--picture-quiz .feedback-panel.is-success .feedback-panel__icon,
+.screen--picture-quiz .feedback-panel.is-error .feedback-panel__icon {
+  display: grid;
+}
+
+.screen--picture-quiz .feedback-panel.is-success .feedback-panel__icon {
+  background: var(--green);
+}
+
+.screen--picture-quiz .feedback-panel.is-success .feedback-panel__icon::before {
+  content: "\2713";
+}
+
+.screen--picture-quiz .feedback-panel.is-error {
+  border-color: #f0747f;
+  color: #c43241;
+  background: rgba(255, 241, 243, 0.93);
+}
+
+.screen--picture-quiz .feedback-panel.is-error .feedback-panel__icon {
+  background: var(--red);
+}
+
+.screen--picture-quiz .feedback-panel.is-error .feedback-panel__icon::before {
+  content: "\00d7";
+}
+
+/* --------------------------------------------------------------- actions --
+   The strip itself, the two buttons and their size are all shared chrome -
+   see section 6. What is left here is when they arrive. */
+
+/* Both buttons wait for `is-next-ready`, not for `is-complete`: the board has
+   to finish clearing itself - and on the last level of the section the shower
+   has to have started - before there is anywhere to go. app.js sets the two
+   classes on that schedule. */
+.screen--picture-quiz.is-next-ready .replay-button,
+.screen--picture-quiz.is-next-ready .lesson-next {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.screen--picture-quiz.is-complete .prompt-banner {
+  animation: completion-glow 0.8s ease 2;
+}
+
+/* ====================================================== 9. page: pair quiz =
+   Section 3: the like-fractions board. Drawn like section 2 but owning every
+   rule that draws it - everything below is scoped to `.screen--pair-quiz`, so
+   this page has a `.game-meta`, a `.prompt-banner` and a `.feedback-panel` of
+   its own without either page reaching into the other, and section 2's block
+   above can be reworked without this one changing with it. What is genuinely
+   borrowed is borrowed rather than copied: the tokens from section 1, the
+   shared chrome from section 6, and the keyframes from animations.css.
+
+   The viewport rules for this board live in responsive.css, section 8, with
+   the rest of the shape-of-the-screen work.
+   ======================================================================== */
+
+/* ------------------------------------------------------------ the board -- */
+
+.screen--pair-quiz {
+  display: flex;
+  width: min(1080px, 100%);
+  flex-direction: column;
+  align-items: center;
+}
+
+/* -------------------------------------------------------- prompt banner --
+   Driven by the voice, as everywhere: it waits off-screen, arrives with the
+   clip, fills a bar in step with it, and folds away once it has been said -
+   section 1's behaviour, because like section 1 this page has nothing to hand
+   over as it goes. What is left behind is the board, and the board recentres
+   into the room the banner gives back.
+   ======================================================================== */
+
+.screen--pair-quiz .prompt-banner {
+  width: min(930px, 100%);
+  min-height: clamp(58px, 9svh, 80px);
+  gap: clamp(14px, 2.4vw, 30px);
+  padding: 10px clamp(18px, 3vw, 32px);
+  border-radius: clamp(19px, 2vw, 25px);
+  opacity: 0;
+  transform: translateY(-16px) scale(0.94);
+  transition:
+    opacity 0.4s ease,
+    transform 0.5s cubic-bezier(0.2, 1.15, 0.35, 1);
+}
+
+.screen--pair-quiz .prompt-banner.is-speaking {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Fills left to right exactly in step with the clip's currentTime. */
+.screen--pair-quiz .prompt-banner::after {
+  --speech-inset: clamp(10px, 1.4vw, 18px);
+
+  position: absolute;
+  bottom: clamp(5px, 0.9svh, 9px);
+  left: var(--speech-inset);
+  width: calc(var(--speech, 0) * (100% - 2 * var(--speech-inset)));
+  height: clamp(3px, 0.5svh, 5px);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.82);
+  opacity: 0;
+  content: "";
+  transition: opacity 0.25s ease;
+}
+
+.screen--pair-quiz .prompt-banner.is-speaking::after {
+  opacity: 0.85;
+}
+
+/* Pins the measured height - app.js writes it into --banner-h on the way out -
+   so the collapse below has a value to animate from. */
+.screen--pair-quiz .prompt-banner.is-collapsing {
+  max-height: var(--banner-h);
+  overflow: hidden;
+}
+
+/* Said, so gone: the panel folds to nothing and takes its own margin with it,
+   which is what lets the cards rise into the space rather than sit in a gap
+   where a banner used to be. */
+.screen--pair-quiz .prompt-banner.is-spoken {
+  max-height: 0;
+  min-height: 0;
+  margin-block: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  opacity: 0;
+  transform: translateY(-12px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.3s ease,
+    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1),
+    max-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    min-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    margin-block 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    padding 0.46s cubic-bezier(0.4, 0, 0.6, 1),
+    border-width 0.46s cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+.screen--pair-quiz .prompt-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: clamp(21px, min(2.8vw, 4.6svh), 40px);
+}
+
+.screen--pair-quiz .prompt-rays {
+  flex: 0 0 auto;
+  font-size: clamp(20px, 2.3vw, 32px);
+}
+
+/* ------------------------------------------------------- fraction cards --
+   The board of section 2, holding numbers instead of pictures. A picture wants
+   a square; a fraction is taller than it is wide and needs none of that room,
+   so the card is landscape - two rows of which would leave this page shorter
+   than section 2 if they were sized like section 2's. They are sized to the
+   height instead, so the two pages stand the same and the room section 2 gives
+   its lingering fraction is room this page gives its cards.
+   ======================================================================== */
+
+.screen--pair-quiz .pair-grid {
+  /* One token sizes the board: it is the width of a column, and the card's
+     aspect-ratio turns it into the height. Room is left around it for the
+     accent bar under each card and the shadow to its right, both of which hang
+     outside the card - with tighter gaps four cards read as one block.
+
+     The value is set so this page stands as tall as section 2 does. Section 2
+     spends its height on two rows of square cards plus the target fraction its
+     banner keeps after the sentence has been read; this page's banner folds
+     away entirely, so the whole of that budget goes to the cards. Two rows of
+     a 4:3 card are 1.5 columns tall, so matching section 2 exactly would mean
+     (2 x 33.6svh + the fraction's 12.16svh) / 1.5, or 53svh.
+
+     It is 48svh instead. On a laptop - which is what this rule is written for,
+     the shorter viewports having their own below - a card at the matching size
+     is bigger than the two digits on it have any use for, and reads as a slab
+     rather than a card. A tenth off leaves the page some 45-65px under
+     section 2 rather than level with it - close enough on a screen this size
+     that the two still stand as a pair, and the cards are the better for it.
+
+     The vw term is what stops two cards this tall from running past the edge
+     on a narrow window, and the 440px ceiling does the same once the screen
+     itself has stopped growing at 1080px. */
+  --card-size: clamp(132px, min(40vw, 48svh), 440px);
+  display: grid;
+  grid-template-columns: repeat(2, var(--card-size));
+  justify-content: center;
+  /* Section 2's row gap exactly - the height match above is stated in terms of
+     it, so the two boards have to space their rows the same way. */
+  gap: clamp(22px, 3.7svh, 36px) clamp(22px, 2.8vw, 34px);
+  /* Scaled from the top edge, so the held-back board hangs off the banner the
+     way section 2's picture row does. */
+  transform-origin: 50% 0;
+  opacity: 0;
+  transition:
+    opacity 0.45s ease,
+    transform 0.72s cubic-bezier(0.22, 0.9, 0.24, 1),
+    filter 0.55s ease;
+}
+
+/* Six cards, and still two rows: a third column rather than a third row, so
+   the later levels stand exactly as tall as the earlier ones and the board
+   does not grow downwards into the buttons as the section goes on. Three
+   columns of the four-card size would run off the side, so the card is sized
+   down to fit three of them across - which two rows of leaves the page a
+   little shorter than the four-card levels, never taller. */
+.screen--pair-quiz .pair-grid--six {
+  --card-size: clamp(110px, min(26.5vw, 44svh), 300px);
+  grid-template-columns: repeat(3, var(--card-size));
+}
+
+.screen--pair-quiz.is-ready .pair-grid {
+  opacity: 1;
+}
+
+/* While the prompt has the screen the cards step back - dimmer, smaller, not
+   tappable - and come forward again on the same easing, so the two read as one
+   movement. */
+.screen--pair-quiz.is-listening .pair-grid {
+  transform: translateY(clamp(4px, 0.9svh, 10px)) scale(0.94);
+  /* Dimmed through `filter`, not `opacity`: opacity is the entrance fade, and
+     the narration starts on that transition ending. */
+  filter: saturate(0.72) opacity(0.62);
+  pointer-events: none;
+}
+
+.screen--pair-quiz .pair-card {
+  --accent: #20bdd4;
+  position: relative;
+  display: grid;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(8px, 1.2svh, 14px) clamp(10px, 1.2vw, 16px);
+  border: clamp(4px, 0.48vw, 5px) solid var(--ink);
+  border-radius: clamp(21px, 2.4vw, 29px);
+  color: var(--ink);
+  background: linear-gradient(155deg, #fff 0%, #fbfbfb 100%);
+  box-shadow:
+    0 clamp(9px, 1.1vw, 12px) 0 var(--accent),
+    clamp(8px, 1vw, 12px) clamp(14px, 1.6vw, 18px) 0 rgba(79, 151, 194, 0.18);
+  cursor: pointer;
+  outline: none;
+  transform: translateY(0);
+  animation: card-deal 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.1) calc(0.35s + var(--card-index) * 0.12s) backwards;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.24s ease,
+    background 0.24s ease,
+    opacity 0.28s ease;
+}
+
+.screen--pair-quiz .pair-card--pink { --accent: #ff5266; }
+.screen--pair-quiz .pair-card--green { --accent: #80d82b; }
+.screen--pair-quiz .pair-card--purple { --accent: #a95bea; }
+.screen--pair-quiz .pair-card--orange { --accent: #ff8c3f; }
+.screen--pair-quiz .pair-card--blue { --accent: #25aef2; }
+
+.screen--pair-quiz .pair-card:hover:not(:disabled),
+.screen--pair-quiz .pair-card:focus-visible:not(:disabled) {
+  transform: translateY(-6px);
+  box-shadow:
+    0 clamp(14px, 1.5vw, 17px) 0 var(--accent),
+    12px 21px 0 rgba(79, 151, 194, 0.2);
+}
+
+.screen--pair-quiz .pair-card:focus-visible {
+  outline: 5px solid rgba(26, 145, 230, 0.28);
+  outline-offset: 5px;
+}
+
+.screen--pair-quiz .pair-card:active:not(:disabled) {
+  transform: translateY(6px);
+}
+
+.screen--pair-quiz .pair-card:disabled {
+  cursor: default;
+}
+
+/* The fraction itself: a numerator over a rule over a denominator, in the
+   display face, at the size a card this big can carry. Inked rather than
+   tinted, and both numbers the same weight - emphasising the denominator would
+   hand over what the child is here to notice. */
+.screen--pair-quiz .pair-card__fraction {
+  display: inline-grid;
+  width: clamp(50px, min(7.6vw, 14.1svh), 118px);
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  font-family: var(--font-display);
+  font-size: clamp(37px, min(5.9vw, 10.9svh), 93px);
+  line-height: 0.86;
+}
+
+.screen--pair-quiz .pair-card__line {
+  width: 100%;
+  height: clamp(4px, 0.55vw, 8px);
+  margin: clamp(3px, 0.5svh, 7px) 0;
+  border-radius: 99px;
+  background: currentColor;
+}
+
+.screen--pair-quiz .pair-card__status {
+  position: absolute;
+  top: 12px;
+  right: 13px;
+  display: grid;
+  width: clamp(27px, 2.8vw, 36px);
+  height: clamp(27px, 2.8vw, 36px);
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-family: var(--font-text);
+  font-size: clamp(18px, 2vw, 25px);
+  font-weight: 700;
+  opacity: 0;
+  transform: scale(0);
+  transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+/* Chosen, not yet judged. It has to read as picked up rather than marked, so
+   it borrows the lifted hover pose and a blue that belongs to neither verdict,
+   and its badge is a ring rather than a tick or a cross. Placed after the
+   hover and press rules so the lift survives the pointer leaving the card. */
+.screen--pair-quiz .pair-card.is-selected {
+  --accent: #1a91e6;
+  border-color: #0d6fb8;
+  background: linear-gradient(155deg, #fff, #e9f5ff);
+  transform: translateY(-6px);
+  box-shadow:
+    0 clamp(14px, 1.5vw, 17px) 0 var(--accent),
+    12px 21px 0 rgba(79, 151, 194, 0.2);
+}
+
+.screen--pair-quiz .pair-card.is-selected .pair-card__status {
+  background: #1a91e6;
+  box-shadow: inset 0 0 0 clamp(5px, 0.55vw, 7px) #fff;
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* The one frame in which a wrong pair drops its marks. Everything the card
+   transitions is held still, badge included, so it snaps back to unmarked
+   instead of easing there through colours that belong to other states. */
+.screen--pair-quiz .pair-card.is-clearing,
+.screen--pair-quiz .pair-card.is-clearing .pair-card__status {
+  transition: none;
+}
+
+/* This card has already dealt itself in, and it is not to do it twice.
+   `is-wrong` wins the `animation` property with its shake, so dropping that
+   class hands the property back to `card-deal` - which starts over, and
+   `card-deal` opens at opacity 0 behind a stagger delay, so the card vanishes
+   and deals itself in again. Taking the entrance off for good is what stops
+   that; the two verdict animations are excluded so they still play. */
+.screen--pair-quiz .pair-card.is-dealt:not(.is-wrong):not(.is-correct) {
+  animation: none;
+}
+
+/* A verdict replaces the selection outright, so the two never stack. */
+.screen--pair-quiz .pair-card.is-correct,
+.screen--pair-quiz .pair-card.is-wrong {
+  transform: translateY(0);
+}
+
+/* Half of a pair that has been found. It keeps the green borders and the
+   tick, and steps back to a third of its opacity: still legible as a fraction
+   that was right, plainly no longer in play - and on the six-card boards that
+   is the whole point, because the first pair has to stay readable while the
+   second is being looked for without ever looking tappable again. The pop runs
+   at full strength while the fade settles under it, so the card is seen to be
+   answered before it dims. */
+.screen--pair-quiz .pair-card.is-correct {
+  --accent: #26c36a;
+  border-color: #168e4c;
+  background: linear-gradient(155deg, #fff, #effff5);
+  opacity: 0.3;
+  cursor: default;
+  animation: correct-pop 0.62s ease;
+}
+
+.screen--pair-quiz .pair-card.is-correct .pair-card__status {
+  background: var(--green);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.screen--pair-quiz .pair-card.is-correct .pair-card__status::before {
+  content: "\2713";
+}
+
+.screen--pair-quiz .pair-card.is-wrong {
+  --accent: #fa6570;
+  border-color: #df3f4f;
+  background: linear-gradient(155deg, #fff, #fff0f2);
+  animation: card-shake 0.5s ease;
+}
+
+.screen--pair-quiz .pair-card.is-wrong .pair-card__status {
+  background: var(--red);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.screen--pair-quiz .pair-card.is-wrong .pair-card__status::before {
+  content: "\00d7";
+}
+
+/* Every pair is found, so the board is cleared down to the answer: the
+   fractions that were part of no pair fade and shrink away.
+
+   They keep their grid cells while they go, and the grid never closes up. That
+   is deliberate: a card the child found has to stay exactly where they found
+   it, so the board they are left looking at is the board they answered with the
+   near misses lifted off it - not a rearranged one.
+
+   `visibility` waits out the fade before it lands, which is what stops a card
+   that is on its way out being tabbed to in the meantime. */
+.screen--pair-quiz.is-complete .pair-card:not(.is-correct) {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.84);
+  box-shadow: none;
+  pointer-events: none;
+  transition:
+    opacity 0.42s ease,
+    transform 0.52s cubic-bezier(0.36, 0, 0.66, -0.28),
+    box-shadow 0.3s ease,
+    visibility 0s linear 0.52s;
+}
+
+/* ------------------------------------------------------------- feedback --
+   Taken out of the flow, as in section 2: an empty band reserved above the
+   buttons for feedback that has not happened yet spreads the page for nothing.
+   It floats over the foot of the card grid instead, clear of the buttons below
+   it, with no pointer events of its own.
+   ======================================================================== */
+
+.screen--pair-quiz .feedback-panel {
+  position: absolute;
+  /* Over the cards. The screen is the stacking context, so this is a local
+     number and does not compete with the fixed layers on the body. */
+  z-index: 2;
+  bottom: clamp(52px, 7svh, 74px);
+  left: 50%;
+  display: flex;
+  width: min(760px, 100%);
+  min-height: clamp(55px, 8svh, 68px);
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding: 9px 20px;
+  border: 3px solid rgba(38, 117, 157, 0.28);
+  border-radius: 20px;
+  color: #2a6888;
+  background: rgba(255, 255, 255, 0.93);
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    border-color 0.25s ease,
+    color 0.25s ease,
+    background 0.25s ease,
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.screen--pair-quiz .feedback-panel.has-feedback {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.screen--pair-quiz .feedback-panel p {
+  margin: 0;
+  font-size: clamp(15px, min(1.7vw, 2.7svh), 22px);
+  font-weight: 700;
+}
+
+.screen--pair-quiz .feedback-panel__icon {
+  display: none;
+  flex: 0 0 auto;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.screen--pair-quiz .feedback-panel.is-success {
+  border-color: #4cc77e;
+  color: #147e44;
+  background: rgba(239, 255, 245, 0.93);
+}
+
+.screen--pair-quiz .feedback-panel.is-success .feedback-panel__icon,
+.screen--pair-quiz .feedback-panel.is-error .feedback-panel__icon {
+  display: grid;
+}
+
+.screen--pair-quiz .feedback-panel.is-success .feedback-panel__icon {
+  background: var(--green);
+}
+
+.screen--pair-quiz .feedback-panel.is-success .feedback-panel__icon::before {
+  content: "\2713";
+}
+
+.screen--pair-quiz .feedback-panel.is-error {
+  border-color: #f0747f;
+  color: #c43241;
+  background: rgba(255, 241, 243, 0.93);
+}
+
+.screen--pair-quiz .feedback-panel.is-error .feedback-panel__icon {
+  background: var(--red);
+}
+
+.screen--pair-quiz .feedback-panel.is-error .feedback-panel__icon::before {
+  content: "\00d7";
+}
+
+/* -------------------------------------------------------------- actions --
+   The strip itself, the two buttons and their size are all shared chrome -
+   see section 6. What is left here is when they arrive. */
+
+/* Both buttons wait for `is-next-ready`, not for `is-complete`: the board has
+   to finish clearing itself - and on the last level of the section the shower
+   has to have started - before there is anywhere to go. app.js sets the
+   two classes on that schedule. */
+.screen--pair-quiz.is-next-ready .replay-button,
+.screen--pair-quiz.is-next-ready .lesson-next {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* ================================================== 10. travelling pieces =
+   A piece in flight is appended to <body>, above every screen, so it is not
+   clipped by the card it left or the tray it is heading for. Unscoped for the
+   same reason - it has no screen to be scoped to while it travels.
+   ======================================================================== */
+
+.mini-slice__flesh {
+  fill: #ff4058;
+  stroke: #17232b;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.mini-slice__rind {
+  fill: #63ce43;
+  stroke: #17232b;
+  stroke-width: 3;
+}
+
+.mini-slice__seed {
+  fill: #111820;
+}
+
+.lesson-slice--outline .mini-slice__flesh,
+.lesson-slice--outline .mini-slice__rind {
+  fill: #fff;
+}
+
+.lesson-slice__number {
+  fill: #173e53;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  text-anchor: middle;
+}
+
+.flying-slice {
+  position: fixed;
+  z-index: 50;
+  top: 0;
+  left: 0;
+  width: 70px;
+  height: 70px;
+  pointer-events: none;
+  filter: drop-shadow(0 9px 7px rgba(24, 88, 118, 0.25));
+  will-change: transform, opacity;
+}
+
+.flying-slice svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.flying-slice--outline .mini-slice__flesh,
+.flying-slice--outline .mini-slice__rind {
+  fill: #fff;
+}

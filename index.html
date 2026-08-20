@@ -8,13 +8,28 @@
     />
     <meta name="theme-color" content="#eaf8ff" />
     <title>Fractions</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Both faces are self-hosted and declared in style.css: Lilita One for
+         titles, Nunito for everything that is read. Preloaded because the
+         start screen holds the game until the fonts are in. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="font"
+      type="font/ttf"
+      crossorigin
+      href="assets/fonts/lilita_one/lilitaone-regular.ttf"
     />
-    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="preload"
+      as="font"
+      type="font/ttf"
+      crossorigin
+      href="assets/fonts/nunito/nunito-variablefont_wght.ttf"
+    />
+    <!-- Order matters: animations.css and responsive.css both override
+         style.css, so both come after it. -->
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/animations.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
   </head>
   <body>
     <!-- The game opens behind this. It hides the loading of the font and the
@@ -39,107 +54,40 @@
       </div>
     </div>
 
-    <main class="game" aria-labelledby="game-title">
+    <!-- The shell is the whole static DOM the game needs. One page at a time is
+         mounted inside it by app.js, built from the markup in js/pages.js; the
+         two clouds stay put behind whichever page that is. -->
+    <main class="game-shell" data-shell data-screen-root aria-label="Fractions game">
       <div class="sky-decoration sky-decoration--one" aria-hidden="true"></div>
       <div class="sky-decoration sky-decoration--two" aria-hidden="true"></div>
-
-      <section class="game-board" data-game-board>
-        <div class="progress" data-progress aria-label="Level 1 of 4">
-          <span class="progress__label" data-progress-label>1 of 4</span>
-          <span class="progress__track" aria-hidden="true">
-            <span class="progress__fill" data-progress-fill></span>
-          </span>
-        </div>
-
-        <div class="picture-card" data-picture-card>
-          <span class="spark spark--one" aria-hidden="true">✦</span>
-          <span class="spark spark--two" aria-hidden="true">✦</span>
-          <svg
-            class="watermelon"
-            viewBox="0 0 420 420"
-            role="img"
-            aria-labelledby="watermelon-title watermelon-description"
-          >
-            <title id="watermelon-title" data-melon-title>A watermelon divided into five slices</title>
-            <desc id="watermelon-description" data-melon-desc>Four of the five equal slices are colored.</desc>
-            <defs>
-              <radialGradient id="melonFlesh" cx="45%" cy="40%" r="70%">
-                <stop offset="0" stop-color="#ff6571" />
-                <stop offset="1" stop-color="#ff344d" />
-              </radialGradient>
-              <linearGradient id="melonRind" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#61d45a" />
-                <stop offset="1" stop-color="#24a84c" />
-              </linearGradient>
-              <filter id="softShadow" x="-30%" y="-30%" width="160%" height="170%">
-                <feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#126489" flood-opacity=".2" />
-              </filter>
-              <clipPath id="melonClip">
-                <circle cx="210" cy="210" r="172" />
-              </clipPath>
-            </defs>
-
-            <!-- Every piece below is rebuilt by app.js for the current level. -->
-            <g data-melon-body filter="url(#softShadow)"></g>
-          </svg>
-        </div>
-
-        <div class="quiz-content" data-quiz-content>
-          <audio
-            data-prompt-audio
-            preload="auto"
-            src="audio/Tap%20on%20the%20fraction%20shown.mp3"
-          ></audio>
-
-          <div class="prompt-banner" data-prompt-banner>
-            <span class="prompt-rays" aria-hidden="true">✦</span>
-            <h1 id="game-title">Tap on the fraction shown.</h1>
-            <span class="prompt-rays" aria-hidden="true">✦</span>
-          </div>
-
-          <div class="answers" data-answers aria-label="Choose an answer"></div>
-
-          <p class="feedback" data-feedback aria-live="polite"></p>
-        </div>
-
-        <section class="fraction-lesson" data-fraction-lesson aria-hidden="true" aria-labelledby="lesson-title">
-          <header class="lesson-heading">
-            <h2 id="lesson-title">Count the watermelon pieces</h2>
-          </header>
-
-          <div class="lesson-step lesson-step--numerator">
-            <div class="piece-tray piece-tray--filled" data-numerator-tray aria-label="Colored pieces"></div>
-          </div>
-
-          <div class="lesson-divider" aria-hidden="true"></div>
-
-          <div class="lesson-step lesson-step--denominator">
-            <div class="piece-tray piece-tray--all" data-denominator-tray aria-label="Pieces altogether"></div>
-          </div>
-
-          <div class="lesson-fraction-card" data-lesson-card aria-label="four fifths">
-            <span class="lesson-fraction-card__top" data-lesson-card-top>4</span>
-            <span class="lesson-fraction-card__line" aria-hidden="true"></span>
-            <span class="lesson-fraction-card__bottom" data-lesson-card-bottom>5</span>
-          </div>
-        </section>
-
-        <button class="lesson-next" type="button" data-lesson-next disabled>
-          <span data-next-label>Next</span>
-          <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
-        </button>
-
-        <div class="confetti" data-confetti aria-hidden="true"></div>
-      </section>
     </main>
 
-    <!-- Game audio. The theme loops from the first tap onwards; the two answer
-         clips are fired by app.js. All three sit outside .quiz-content, which
-         the lesson hides with `display: none`. -->
-    <audio data-theme-music preload="auto" loop src="audio/ThemeMusic.ogg"></audio>
-    <audio data-correct-sound preload="auto" src="audio/correct-answer.ogg"></audio>
-    <audio data-wrong-sound preload="auto" src="audio/incorrect-answer.ogg"></audio>
+    <!-- Reward layers. Fixed to the viewport and mounted once, so a celebration
+         is never clipped by the page that earned it. -->
+    <div class="confetti" data-confetti aria-hidden="true"></div>
+    <div class="mini-bursts" data-mini-bursts aria-hidden="true"></div>
 
-    <script src="app.js"></script>
+    <!-- Jumps past the rest of the current section. Mounted here rather than in
+         a page, so it outlives the screen changes it causes. -->
+    <button class="skip-button" type="button" data-skip hidden>
+      Skip section <span aria-hidden="true">&raquo;</span>
+    </button>
+
+    <!-- Game audio. The theme loops from the first tap onwards; the answer clips
+         are fired by app.js. The narration element is empty on purpose - app.js
+         points it at whichever clip the current page asks for. -->
+    <audio data-prompt-audio preload="auto"></audio>
+    <audio data-theme-music preload="auto" loop src="assets/audio/ThemeMusic.ogg"></audio>
+    <audio data-correct-sound preload="auto" src="assets/audio/correct-answer.ogg"></audio>
+    <audio data-wrong-sound preload="auto" src="assets/audio/incorrect-answer.ogg"></audio>
+    <audio data-confetti-sound preload="auto" src="assets/audio/confetti-sound.ogg"></audio>
+
+    <!-- Load order is the dependency order: pages (content), then the two
+         services it feeds, then the orchestrator that drives all of them. -->
+    <script src="js/anime.min.js"></script>
+    <script src="js/pages.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/animations.js"></script>
+    <script src="js/app.js"></script>
   </body>
 </html>

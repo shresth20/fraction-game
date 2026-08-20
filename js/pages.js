@@ -1,0 +1,1509 @@
+/* ===========================================================================
+   pages.js - every page of the game, and the markup each one is built from.
+
+   This file is the content layer. It holds no game logic and touches no live
+   DOM: it exports level records and functions that return markup, so adding a
+   level means adding a record here rather than editing the orchestrator.
+
+   A page is one screen the child works through. `type` picks the controller in
+   app.js that knows how to run it:
+
+     sliceQuiz    - a watermelon cut into equal slices, four fraction options.
+     pictureQuiz  - a grid of pictures; tap the ones showing the target fraction.
+     pairQuiz     - a grid of fractions; tap the ones that are like fractions.
+
+   Sections are ordered, their levels are ordered, and PAGES is all of them
+   flattened into the single running order the game follows.
+   ======================================================================== */
+
+window.GamePages = (function buildPages() {
+  "use strict";
+
+  /* --------------------------------------------------------------- words --
+     Spoken-form numbers, used for the screen-reader labels that sit beside
+     every fraction. Nothing here is shown on screen.
+     ---------------------------------------------------------------------- */
+
+  const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  const DENOMINATOR_WORDS = {
+    2: "halves",
+    3: "thirds",
+    4: "fourths",
+    5: "fifths",
+    6: "sixths",
+    7: "sevenths",
+    8: "eighths",
+    9: "ninths",
+  };
+
+  // The four card accents, in the order options and pictures are laid out.
+  const ACCENT_COLORS = ["cyan", "pink", "green", "purple"];
+
+  // Section 3's boards run to six cards, so they carry a list of their own -
+  // taken modulo its length, so a six-card board gets a colour each rather
+  // than running off the end of the four above.
+  const PAIR_ACCENT_COLORS = ["cyan", "pink", "green", "purple", "orange", "blue"];
+
+  function numberWord(value) {
+    return NUMBER_WORDS[value] || String(value);
+  }
+
+  // One of them is a fourth; two of them are fourths. Halves is the only name
+  // that does not simply lose its "s", and "over 7" is already singular.
+  const SINGULAR_DENOMINATORS = { 2: "half" };
+
+  function fractionWords(top, bottom) {
+    const name = DENOMINATOR_WORDS[bottom] || `over ${bottom}`;
+    if (top !== 1) return `${numberWord(top)} ${name}`;
+    return `one ${SINGULAR_DENOMINATORS[bottom] || name.replace(/s$/, "")}`;
+  }
+
+  /* ------------------------------------------------------ melon geometry --
+     The melon is a circle at (210, 210). Slice 0 points straight up and the
+     rest follow clockwise, so slice i spans the wedge centred on
+     -90 + i * 360/total. Every path below is derived from that one rule, which
+     is why a level only has to say how many slices it wants.
+     ---------------------------------------------------------------------- */
+
+  const CX = 210;
+  const CY = 210;
+  const RIND_RADIUS = 177;
+  const CUT_RADIUS = 172;
+  const COVER_RADIUS = 183;
+
+  function round(value) {
+    return Math.round(value * 10) / 10;
+  }
+
+  function polar(radius, degrees) {
+    const radians = (degrees * Math.PI) / 180;
+    return [CX + radius * Math.cos(radians), CY + radius * Math.sin(radians)];
+  }
+
+  function sliceStep(total) {
+    return 360 / total;
+  }
+
+  function sliceCenterAngle(total, index) {
+    return -90 + index * sliceStep(total);
+  }
+
+  function sliceEdgeAngle(total, index) {
+    return -90 - sliceStep(total) / 2 + index * sliceStep(total);
+  }
+
+  function sectorPath(total, index, radius) {
+    const [x1, y1] = polar(radius, sliceEdgeAngle(total, index));
+    const [x2, y2] = polar(radius, sliceEdgeAngle(total, index + 1));
+    return `M${CX} ${CY} L${round(x1)} ${round(y1)} A${radius} ${radius} 0 0 1 ${round(x2)} ${round(y2)} Z`;
+  }
+
+  // Seeds are only scattered across the slices that still have flesh, so a
+  // blank wedge stays properly blank. Fixed offsets keep the pattern stable
+  // per level rather than reshuffling on every rebuild.
+  const SEED_LAYOUT = {
+    4: [[0.44, -0.34], [0.58, 0.3], [0.72, -0.26], [0.84, 0.32]],
+    3: [[0.46, -0.3], [0.63, 0.3], [0.79, -0.24]],
+  };
+
+  function seedMarkup(total, filledIndexes) {
+    const layout = SEED_LAYOUT[total <= 5 ? 4 : 3];
+    const halfWidth = sliceStep(total) / 2;
+
+    return filledIndexes
+      .map((index) => {
+        const center = sliceCenterAngle(total, index);
+        return layout
+          .map(([radiusFactor, angleFactor]) => {
+            const angle = center + angleFactor * halfWidth;
+            const [x, y] = polar(RIND_RADIUS * radiusFactor, angle);
+            return `<ellipse cx="${round(x)}" cy="${round(y)}" rx="5" ry="10" transform="rotate(${round(angle + 90)} ${round(x)} ${round(y)})" />`;
+          })
+          .join("");
+      })
+      .join("");
+  }
+
+  /* Which slices are coloured, which are blank, and the order pieces leave the
+     melon in during the counting lesson: coloured first, which is exactly the
+     order the covers, the erasers and the tray slots are numbered in. */
+  function melonLayout(level) {
+    const { total, filled } = level;
+    const blankIndexes = level.blanks
+      ? [...level.blanks].sort((a, b) => a - b)
+      : Array.from({ length: total - filled }, (unused, offset) => filled + offset);
+    const filledIndexes = Array.from({ length: total }, (unused, slice) => slice).filter(
+      (slice) => !blankIndexes.includes(slice),
+    );
+    const sliceOrder = [...filledIndexes, ...blankIndexes];
+
+    // Where each travelling piece starts from, in the melon's own viewBox
+    // coordinates. app.js maps these to screen pixels when a flight begins.
+    const sliceOrigins = sliceOrder.map((slice) => {
+      const angle = sliceCenterAngle(total, slice);
+      const [x, y] = polar(RIND_RADIUS * 0.53, angle);
+      return { x, y, rotation: angle - 90 };
+    });
+
+    return { total, filled, blankIndexes, filledIndexes, sliceOrder, sliceOrigins };
+  }
+
+  function melonMarkup(layout) {
+    const { total, filledIndexes, blankIndexes, sliceOrder } = layout;
+
+    const blankWedges = blankIndexes
+      .map(
+        (index) =>
+          `<path d="${sectorPath(total, index, CUT_RADIUS)}" fill="#fffdf9" stroke="#111820" stroke-width="8" stroke-linejoin="round" clip-path="url(#melonClip)" />`,
+      )
+      .join("");
+
+    const covers = [
+      ...filledIndexes.map(
+        (index, slot) => `<path data-extraction-cover="${slot}" d="${sectorPath(total, index, COVER_RADIUS)}" />`,
+      ),
+      ...blankIndexes.map((index) => `<path data-blank-cover d="${sectorPath(total, index, COVER_RADIUS)}" />`),
+    ].join("");
+
+    const cuts = Array.from({ length: total }, (unused, index) => {
+      const [x, y] = polar(CUT_RADIUS, sliceEdgeAngle(total, index));
+      return `<path d="M${CX} ${CY} L${round(x)} ${round(y)}" />`;
+    }).join("");
+
+    const erasers = sliceOrder
+      .map((index, slot) => `<path data-slice-eraser="${slot}" d="${sectorPath(total, index, COVER_RADIUS)}" />`)
+      .join("");
+
+    return `
+      <circle cx="${CX}" cy="${CY}" r="${RIND_RADIUS}" fill="url(#melonRind)" stroke="#111820" stroke-width="8" />
+      <circle cx="${CX}" cy="${CY}" r="153" fill="#a8e749" />
+      <circle cx="${CX}" cy="${CY}" r="136" fill="url(#melonFlesh)" />
+      ${blankWedges}
+      <g fill="#101317">${seedMarkup(total, filledIndexes)}</g>
+      <g class="extraction-covers" aria-hidden="true">${covers}</g>
+      <g fill="none" stroke="#111820" stroke-width="8" stroke-linecap="round">${cuts}</g>
+      <circle cx="${CX}" cy="${CY}" r="${RIND_RADIUS}" fill="none" stroke="#111820" stroke-width="8" />
+      <g class="slice-erasers" aria-hidden="true">${erasers}</g>
+    `;
+  }
+
+  /* ------------------------------------------------------- lesson pieces --
+     The little slices that fill the two counting trays, and the free-flying
+     copy that travels between the melon and a tray.
+     ---------------------------------------------------------------------- */
+
+  const SEED_PATH = "M31 41q5-8 9 0-4 7-9 0m17 8q5-8 9 0-4 7-9 0";
+  const FLESH_PATH = "M40 5 74 66Q40 78 6 66Z";
+  const RIND_PATH = "M6 66Q40 78 74 66L70 59Q40 70 10 59Z";
+
+  function miniSliceMarkup(number) {
+    const detail = number
+      ? `<text class="lesson-slice__number" x="40" y="57">${number}</text>`
+      : `<path class="mini-slice__seed" d="${SEED_PATH}" />`;
+
+    return `
+      <path class="mini-slice__flesh" d="${FLESH_PATH}" />
+      <path class="mini-slice__rind" d="${RIND_PATH}" />
+      ${detail}
+    `;
+  }
+
+  function trayMarkup(count, outline) {
+    return Array.from({ length: count }, (unused, index) => {
+      const slotAttribute = outline ? "data-denominator-slot" : "data-numerator-slot";
+      const variant = outline ? "lesson-slice--outline" : "lesson-slice--filled";
+      return `<svg class="lesson-slice ${variant}" ${slotAttribute}="${index}" viewBox="0 0 80 76" aria-hidden="true">${miniSliceMarkup(outline ? index + 1 : 0)}</svg>`;
+    }).join("");
+  }
+
+  // A real element rather than a markup string: the flight animates this node
+  // directly, so animations.js needs something it can append and transform.
+  function sliceGraphic(filled) {
+    const namespace = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(namespace, "svg");
+    svg.setAttribute("viewBox", "0 0 80 76");
+    svg.setAttribute("aria-hidden", "true");
+
+    const flesh = document.createElementNS(namespace, "path");
+    flesh.setAttribute("class", "mini-slice__flesh");
+    flesh.setAttribute("d", FLESH_PATH);
+
+    const rind = document.createElementNS(namespace, "path");
+    rind.setAttribute("class", "mini-slice__rind");
+    rind.setAttribute("d", RIND_PATH);
+
+    svg.append(flesh, rind);
+
+    if (filled) {
+      const seeds = document.createElementNS(namespace, "path");
+      seeds.setAttribute("class", "mini-slice__seed");
+      seeds.setAttribute("d", SEED_PATH);
+      svg.append(seeds);
+    }
+
+    return svg;
+  }
+
+  /* ---------------------------------------------------------- answer row --
+     Options are written "3/4", with a trailing "*" marking the correct one, so
+     a level record stays readable at a glance.
+     ---------------------------------------------------------------------- */
+
+  function answersMarkup(options) {
+    return options
+      .map((option, index) => {
+        const isCorrect = option.endsWith("*");
+        const value = isCorrect ? option.slice(0, -1) : option;
+        const [top, bottom] = value.split("/");
+        return `
+          <button class="answer answer--${ACCENT_COLORS[index]}" type="button" style="--i: ${index}" data-value="${value}"${isCorrect ? ' data-correct="true"' : ""}>
+            <span class="sr-only">${fractionWords(Number(top), Number(bottom))}</span>
+            <span class="fraction" aria-hidden="true">
+              <span class="fraction__top">${top}</span>
+              <span class="fraction__bottom">${bottom}</span>
+            </span>
+            <span class="answer__icon" aria-hidden="true"></span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  /* ------------------------------------------------------- screen markup --
+     One builder per page type. Each returns the inside of the screen element;
+     app.js owns the element itself, so a page never has to know how it is
+     mounted or torn down.
+     ---------------------------------------------------------------------- */
+
+  const MELON_DEFS = `
+    <defs>
+      <radialGradient id="melonFlesh" cx="45%" cy="40%" r="70%">
+        <stop offset="0" stop-color="#ff6571" />
+        <stop offset="1" stop-color="#ff344d" />
+      </radialGradient>
+      <linearGradient id="melonRind" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#61d45a" />
+        <stop offset="1" stop-color="#24a84c" />
+      </linearGradient>
+      <filter id="softShadow" x="-30%" y="-30%" width="160%" height="170%">
+        <feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#126489" flood-opacity=".2" />
+      </filter>
+      <clipPath id="melonClip">
+        <circle cx="210" cy="210" r="172" />
+      </clipPath>
+    </defs>
+  `;
+
+  function progressMarkup(page) {
+    return `
+      <div class="progress" data-progress aria-label="Level ${page.levelNumber} of ${page.levelCount}">
+        <span class="progress__label" data-progress-label>${page.levelNumber} of ${page.levelCount}</span>
+        <span class="progress__track" aria-hidden="true">
+          <span class="progress__fill" data-progress-fill style="width: ${(page.levelNumber / page.levelCount) * 100}%"></span>
+        </span>
+      </div>
+    `;
+  }
+
+  function sliceQuizMarkup(page) {
+    const layout = melonLayout(page);
+
+    return `
+      ${progressMarkup(page)}
+
+      <div class="picture-card" data-picture-card>
+        <span class="spark spark--one" aria-hidden="true">&#10022;</span>
+        <span class="spark spark--two" aria-hidden="true">&#10022;</span>
+        <svg
+          class="watermelon"
+          viewBox="0 0 420 420"
+          role="img"
+          aria-labelledby="watermelon-title watermelon-description"
+        >
+          <title id="watermelon-title" data-melon-title>A watermelon divided into ${numberWord(page.total)} slices</title>
+          <desc id="watermelon-description" data-melon-desc>${numberWord(page.filled)} of the ${numberWord(page.total)} equal slices are colored.</desc>
+          ${MELON_DEFS}
+          <!-- Rebuilt from the level record; see melonMarkup() above. -->
+          <g data-melon-body filter="url(#softShadow)">${melonMarkup(layout)}</g>
+        </svg>
+      </div>
+
+      <div class="quiz-content" data-quiz-content>
+        <div class="prompt-banner" data-prompt-banner>
+          <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+          <h1 class="prompt-title">${page.prompt.text}</h1>
+          <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+        </div>
+
+        <div class="answers" data-answers aria-label="Choose an answer">${answersMarkup(page.options)}</div>
+
+        <p class="feedback" data-feedback aria-live="polite"></p>
+      </div>
+
+      <section class="fraction-lesson" data-fraction-lesson aria-hidden="true" aria-labelledby="lesson-title">
+        <header class="lesson-heading">
+          <h2 id="lesson-title">Count the watermelon pieces</h2>
+        </header>
+
+        <div class="lesson-step lesson-step--numerator">
+          <div class="piece-tray piece-tray--filled" data-numerator-tray style="--count: ${page.filled}"
+               aria-label="${numberWord(page.filled)} colored pieces">${trayMarkup(page.filled, false)}</div>
+        </div>
+
+        <div class="lesson-divider" aria-hidden="true"></div>
+
+        <div class="lesson-step lesson-step--denominator">
+          <div class="piece-tray piece-tray--all" data-denominator-tray style="--count: ${page.total}"
+               aria-label="${numberWord(page.total)} pieces altogether">${trayMarkup(page.total, true)}</div>
+        </div>
+
+        <div class="lesson-fraction-card" data-lesson-card aria-label="${fractionWords(page.filled, page.total)}">
+          <span class="lesson-fraction-card__top" data-lesson-card-top>${page.filled}</span>
+          <span class="lesson-fraction-card__line" aria-hidden="true"></span>
+          <span class="lesson-fraction-card__bottom" data-lesson-card-bottom>${page.total}</span>
+        </div>
+      </section>
+
+      <button class="lesson-next" type="button" data-lesson-next disabled>
+        <span data-next-label>${page.isLastPage ? "Finish" : "Next"}</span>
+        <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
+      </button>
+    `;
+  }
+
+  /* ------------------------------------------------------- picture shapes --
+     What each section 2 picture is, as a shape, and the only place that is
+     written down - so the drawing and the board can never disagree about it.
+
+       square  a tray or a bar, cut into straight-edged pieces
+       round   a pie, a tart, a wheel, a fruit, cut into wedges
+
+     The picture kit further down reads this to pick the builder that draws a
+     card; dealtCards below reads it to lay the four of them out.
+     ---------------------------------------------------------------------- */
+
+  const CARD_SHAPES = {
+    "chocolate-bar": "square",
+    sandwich: "square",
+    pizza: "round",
+    cookie: "round",
+
+    "layer-cake": "square",
+    "wafer-bar": "square",
+    orange: "round",
+    "jelly-tart": "round",
+
+    "brownie-tray": "square",
+    "granola-bar": "square",
+    "apple-pie": "round",
+    "cheese-wheel": "round",
+
+    "candy-pack": "square",
+    "fudge-tray": "square",
+    "jam-tart": "round",
+    "berry-pie": "round",
+  };
+
+  /* --------------------------------------------------------- dealing them --
+     The cards sit in a two-column grid, so a card's neighbours are the one
+     beside it and the one below it. Dealt in the order the level lists them,
+     every level came out sorted - trays along the top, circles along the
+     bottom - and a board that is sorted is a pattern to learn instead of a
+     fraction to read.
+
+     So the shapes are dealt around the ring instead: top left, top right,
+     bottom right, bottom left, taking a different shape each time for as long
+     as the level's mix allows. On the usual two and two that lands the shapes
+     diagonally, which is the only way neither row nor column comes out all
+     circles or all trays. Inside that everything is shuffled - which shape
+     opens the deal, which picture of that shape comes first, and which way
+     round the ring is walked - so which picture holds which corner, and with
+     it which accent colour and which corners the answers are in, changes every
+     time the level is dealt.
+
+     The levels themselves do the rest of the work: each one has a different
+     mix of shapes among its answers - one of each, one tray and two circles,
+     two trays, two trays and a circle - so there is no arrangement left for a
+     child to learn instead of learning the fraction. How many answers a level
+     has is no clue either, because nothing on screen counts them: every card
+     is judged on its own tap and no card waits for another.
+     ---------------------------------------------------------------------- */
+
+  function shuffled(items) {
+    const copy = [...items];
+    for (let index = copy.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(Math.random() * (index + 1));
+      [copy[index], copy[swap]] = [copy[swap], copy[index]];
+    }
+    return copy;
+  }
+
+  // The positions of a two-column grid walked round the outside: the top left
+  // corner, down the right column, then back up the left. Walked the other way
+  // half the time, so the corner the deal opens on is not the only thing that
+  // moves between one run of a level and the next.
+  function ringOrder(count) {
+    const positions = Array.from({ length: count }, (unused, index) => index);
+    const left = positions.filter((index) => index % 2 === 0);
+    const right = positions.filter((index) => index % 2 === 1);
+    const ring = [left[0], ...right, ...left.slice(1).reverse()];
+    return Math.random() < 0.5 ? ring : [ring[0], ...ring.slice(1).reverse()];
+  }
+
+  function dealtCards(cards) {
+    // Grouped by shape, each group shuffled, and the groups themselves left in
+    // a shuffled order - so which shape takes the first corner is not fixed
+    // either.
+    const groups = [];
+    shuffled(cards).forEach((card) => {
+      const shape = CARD_SHAPES[card.id];
+      const group = groups.find((entry) => entry.shape === shape);
+      if (group) group.cards.push(card);
+      else groups.push({ shape, cards: [card] });
+    });
+
+    const order = [];
+    let previous = null;
+    while (order.length < cards.length) {
+      const waiting = groups
+        .filter((group) => group.cards.length)
+        .sort((one, other) => other.cards.length - one.cards.length);
+      // The fullest shape that is not the one just dealt. When the only cards
+      // left are that shape's, the alternation has run out and they follow on:
+      // a level of three trays and one pie spreads them as far as it can.
+      const group = waiting.find((entry) => entry !== previous) || waiting[0];
+      order.push(group.cards.shift());
+      previous = group;
+    }
+
+    const ring = ringOrder(cards.length);
+    const dealt = [];
+    order.forEach((card, index) => {
+      dealt[ring[index]] = card;
+    });
+    return dealt;
+  }
+
+  /* The picture cards for section 2. Art lives in ART below, keyed by card id,
+     so a level record stays a short list of what each picture represents. */
+  function pictureCardMarkup(card, index) {
+    return `
+      <button
+        class="object-card object-card--${ACCENT_COLORS[index]}"
+        type="button"
+        style="--card-index: ${index}"
+        data-object-card
+        data-card-id="${card.id}"${card.correct ? ' data-correct="true"' : ""}
+        data-fraction="${card.fraction}"
+        data-object-name="${card.name}"
+        aria-pressed="false"
+        aria-label="${card.label}"
+      >
+        <span class="object-card__art">${ART[card.id]}</span>
+        <span class="object-card__status" aria-hidden="true"></span>
+      </button>
+    `;
+  }
+
+  function pictureQuizMarkup(page) {
+    const [top, bottom] = page.target.split("/");
+
+    return `
+      <header class="game-meta">
+        ${progressMarkup(page)}
+      </header>
+
+      <div class="prompt-banner" data-prompt-banner>
+        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+        <h1 class="prompt-title">
+          <span class="prompt-sentence">${page.prompt.text}</span>
+          <span class="target-fraction" aria-label="${fractionWords(Number(top), Number(bottom))}">
+            <span>${top}</span><span aria-hidden="true"></span><span>${bottom}</span>
+          </span>
+        </h1>
+        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+      </div>
+
+      <div class="object-grid" data-object-grid role="group" aria-label="Picture fraction choices">
+        ${dealtCards(page.cards).map(pictureCardMarkup).join("")}
+      </div>
+
+      <div class="feedback-panel" data-feedback-panel aria-live="polite" aria-atomic="true">
+        <span class="feedback-panel__icon" data-feedback-icon aria-hidden="true"></span>
+        <p data-feedback></p>
+      </div>
+
+      <div class="page-actions">
+        ${
+          // One way on, and only one. While a page still follows, a finished
+          // level hands the child forward; only the last one, with nowhere to
+          // go, offers the board over again.
+          page.isLastPage
+            ? `<button class="replay-button" type="button" data-replay disabled>Play again</button>`
+            : `<button class="lesson-next" type="button" data-lesson-next disabled>
+          <span data-next-label>Next</span>
+          <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
+        </button>`
+        }
+      </div>
+    `;
+  }
+
+  /* ------------------------------------------------------ pair quiz cards --
+     Section 3's cards are fractions and nothing else, so the fraction is drawn
+     rather than written out with a slash: a numerator over a rule over a
+     denominator, the same three-row glyph the rest of the game uses, so the
+     bottom number the child is comparing is unmistakably the bottom number.
+
+     The board is shuffled on every mount. A child who has learnt that the pair
+     is on the right has learnt nothing about fractions, and unlike section 2
+     there are no shapes to spread out here - every card is the same kind of
+     object - so a plain shuffle is the whole of it. The accents are keyed to
+     the position rather than to the card, so the board wears a different
+     arrangement of colour each time as well.
+     ---------------------------------------------------------------------- */
+
+  function pairCardMarkup(card, index) {
+    const [top, bottom] = card.fraction.split("/");
+
+    return `
+      <button
+        class="pair-card pair-card--${PAIR_ACCENT_COLORS[index % PAIR_ACCENT_COLORS.length]}"
+        type="button"
+        style="--card-index: ${index}"
+        data-pair-card
+        data-card-id="${card.id}"${card.pair ? ` data-pair="${card.pair}"` : ""}
+        data-fraction="${card.fraction}"
+        aria-pressed="false"
+        aria-label="${fractionWords(Number(top), Number(bottom))}"
+      >
+        <span class="pair-card__fraction" aria-hidden="true">
+          <span class="pair-card__top">${top}</span>
+          <span class="pair-card__line"></span>
+          <span class="pair-card__bottom">${bottom}</span>
+        </span>
+        <span class="pair-card__status" aria-hidden="true"></span>
+      </button>
+    `;
+  }
+
+  function pairQuizMarkup(page) {
+    return `
+      <header class="game-meta">
+        ${progressMarkup(page)}
+      </header>
+
+      <div class="prompt-banner" data-prompt-banner>
+        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+        <h1 class="prompt-title">${page.prompt.text}</h1>
+        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+      </div>
+
+      <div
+        class="pair-grid${page.cards.length > 4 ? " pair-grid--six" : ""}"
+        data-pair-grid
+        role="group"
+        aria-label="Fraction choices"
+      >
+        ${shuffled(page.cards).map(pairCardMarkup).join("")}
+      </div>
+
+      <div class="feedback-panel" data-feedback-panel aria-live="polite" aria-atomic="true">
+        <span class="feedback-panel__icon" data-feedback-icon aria-hidden="true"></span>
+        <p data-feedback></p>
+      </div>
+
+      <div class="page-actions">
+        ${
+          // One way on, and only one - as everywhere else. While a page still
+          // follows, a finished level hands the child forward; only the last
+          // one, with nowhere to go, offers the board over again.
+          page.isLastPage
+            ? `<button class="replay-button" type="button" data-replay disabled>Play again</button>`
+            : `<button class="lesson-next" type="button" data-lesson-next disabled>
+          <span data-next-label>Next</span>
+          <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
+        </button>`
+        }
+      </div>
+    `;
+  }
+
+  /* -------------------------------------------------------------- content --
+     Sections in running order. Levels inside a section run in order too, and
+     the last level of the last section ends the game.
+     ---------------------------------------------------------------------- */
+
+  const TAP_THE_FRACTION = {
+    text: "Tap on the fraction shown.",
+    audio: "assets/audio/Tap on the fraction shown.mp3",
+  };
+
+  const TAP_THE_BLOCKS = {
+    text: "Tap on the blocks that represent",
+    audio: "assets/audio/Tap on the blocks that represent this fraction.mp3",
+  };
+
+  const TAP_LIKE_PAIRS = {
+    text: "Tap on all pairs of like fractions.",
+    audio: "assets/audio/Tap on all pairs of like fractions.mp3",
+  };
+
+  const SECTIONS = [
+    {
+      id: "section-01",
+      title: "Section 1",
+      name: "Read the fraction",
+      levels: [
+        {
+          id: "s01-l01",
+          type: "sliceQuiz",
+          prompt: TAP_THE_FRACTION,
+          total: 5,
+          filled: 4,
+          // Which geometric slices are left blank (0 = the slice pointing
+          // straight up, then clockwise). Level 1 keeps its original
+          // upper-right gap; later levels take the default trailing run.
+          blanks: [1],
+          options: ["3/4", "4/5*", "2/3", "2/5"],
+        },
+        {
+          id: "s01-l02",
+          type: "sliceQuiz",
+          prompt: TAP_THE_FRACTION,
+          total: 7,
+          filled: 2,
+          options: ["7/2", "5/7", "2/7*", "2/5"],
+        },
+        {
+          id: "s01-l03",
+          type: "sliceQuiz",
+          prompt: TAP_THE_FRACTION,
+          total: 8,
+          filled: 3,
+          options: ["3/8*", "5/8", "3/5", "8/3"],
+        },
+        {
+          id: "s01-l04",
+          type: "sliceQuiz",
+          prompt: TAP_THE_FRACTION,
+          total: 9,
+          filled: 4,
+          options: ["5/9", "4/5", "9/4", "4/9*"],
+        },
+      ],
+    },
+    {
+      id: "section-02",
+      title: "Section 2",
+      name: "Find the fraction in a picture",
+      levels: [
+        {
+          id: "s02-l01",
+          type: "pictureQuiz",
+          prompt: TAP_THE_BLOCKS,
+          target: "3/4",
+          cards: [
+            {
+              id: "chocolate-bar",
+              name: "Chocolate bar",
+              fraction: "3/4",
+              correct: true,
+              label: "Chocolate bar divided into four equal pieces, with three pieces shown",
+            },
+            {
+              id: "sandwich",
+              name: "Sandwich",
+              fraction: "1/2",
+              label: "Sandwich divided into two equal triangular pieces, with one piece shown",
+            },
+            {
+              id: "pizza",
+              name: "Pizza",
+              fraction: "5/6",
+              label: "Pizza divided into six equal slices, with five slices shown",
+            },
+            {
+              id: "cookie",
+              name: "Cookie",
+              fraction: "3/4",
+              correct: true,
+              label: "Cookie divided into four equal pieces, with three pieces shown",
+            },
+          ],
+        },
+        {
+          id: "s02-l02",
+          type: "pictureQuiz",
+          prompt: TAP_THE_BLOCKS,
+          target: "4/5",
+          // Three of the four, and the odd one out is a tray: level 1 answered
+          // with one tray and one circle, so a child who read that as the rule
+          // has to put it down again here.
+          cards: [
+            {
+              id: "layer-cake",
+              name: "Layer cake",
+              fraction: "4/5",
+              correct: true,
+              label: "Layer cake divided into five equal layers, with four layers shown",
+            },
+            {
+              id: "wafer-bar",
+              name: "Wafer bar",
+              fraction: "3/5",
+              label: "Wafer bar divided into five equal sticks, with three sticks shown",
+            },
+            {
+              id: "orange",
+              name: "Orange",
+              fraction: "4/5",
+              correct: true,
+              label: "Orange divided into five equal segments, with four segments shown",
+            },
+            {
+              id: "jelly-tart",
+              name: "Jelly tart",
+              fraction: "4/5",
+              correct: true,
+              label: "Jelly tart divided into five equal slices, with four slices shown",
+            },
+          ],
+        },
+        {
+          id: "s02-l03",
+          type: "pictureQuiz",
+          prompt: TAP_THE_BLOCKS,
+          target: "5/8",
+          // Two answers, and both of them trays - so the circles are the near
+          // misses this time, which is the other way round from level 2.
+          cards: [
+            {
+              id: "brownie-tray",
+              name: "Brownie tray",
+              fraction: "5/8",
+              correct: true,
+              label: "Tray of brownies divided into eight equal pieces, with five pieces shown",
+            },
+            {
+              id: "granola-bar",
+              name: "Granola bar",
+              fraction: "5/8",
+              correct: true,
+              label: "Granola bar divided into eight equal sticks, with five sticks shown",
+            },
+            {
+              id: "apple-pie",
+              name: "Apple pie",
+              fraction: "3/8",
+              label: "Apple pie divided into eight equal slices, with three slices shown",
+            },
+            {
+              id: "cheese-wheel",
+              name: "Cheese wheel",
+              fraction: "5/6",
+              label: "Cheese wheel divided into six equal wedges, with five wedges shown",
+            },
+          ],
+        },
+        {
+          id: "s02-l04",
+          type: "pictureQuiz",
+          prompt: TAP_THE_BLOCKS,
+          target: "4/9",
+          // Three again, and a fourth mix of shapes: two trays and a circle,
+          // with a circle left over. Section 2 ends on the hardest read of the
+          // four - ninths against sixths - and on the shower of confetti that
+          // carries the child into section 3.
+          cards: [
+            {
+              id: "candy-pack",
+              name: "Candy pack",
+              fraction: "4/9",
+              correct: true,
+              label: "Candy pack divided into nine equal sticks, with four sticks shown",
+            },
+            {
+              id: "fudge-tray",
+              name: "Fudge tray",
+              fraction: "4/9",
+              correct: true,
+              label: "Tray of fudge divided into nine equal squares, with four squares shown",
+            },
+            {
+              id: "jam-tart",
+              name: "Jam tart",
+              fraction: "4/6",
+              label: "Jam tart divided into six equal slices, with four slices shown",
+            },
+            {
+              id: "berry-pie",
+              name: "Berry pie",
+              fraction: "4/9",
+              correct: true,
+              label: "Berry pie divided into nine equal slices, with four slices shown",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "section-03",
+      title: "Section 3",
+      name: "Find the like fractions",
+      /* A card is a fraction and nothing else. `pair` names the group a card
+         belongs to - the cards that share a bottom number - and a card without
+         one is a distractor that matches nothing on the board.
+
+         A pair is judged the moment two cards are up, so a level is not one
+         answer of however many cards but one small answer per pair: the
+         six-card boards ask for two of them, found in either order, and the
+         first pair stays green on the board while the second is being looked
+         for.
+
+         Every board is written so the top numbers lead nowhere - each
+         numerator that appears inside a pair appears outside one as well -
+         because the bottom number is the whole of the lesson. */
+      levels: [
+        {
+          id: "s03-l01",
+          type: "pairQuiz",
+          prompt: TAP_LIKE_PAIRS,
+          // Fourths, against a third and a fifth: the two answers do not share a
+          // top number, and neither distractor shares a bottom with anything else
+          // on the board, so the only thing here that can be read off is the
+          // denominator - which is the lesson.
+          cards: [
+            { id: "three-fourths", fraction: "3/4", pair: "fourths" },
+            { id: "two-thirds", fraction: "2/3" },
+            { id: "three-fifths", fraction: "3/5" },
+            { id: "one-fourth", fraction: "1/4", pair: "fourths" },
+          ],
+        },
+        {
+          id: "s03-l02",
+          type: "pairQuiz",
+          prompt: TAP_LIKE_PAIRS,
+          // Level 1's board over again with the numbers moved on: sixths, against
+          // a ninth and a third. This time the top numbers repeat across the
+          // board - 5 and 2 each appear twice, once inside the pair and once
+          // outside it - so a child who read the numerators last time is walked
+          // off that habit here.
+          cards: [
+            { id: "five-sixths", fraction: "5/6", pair: "sixths" },
+            { id: "five-ninths", fraction: "5/9" },
+            { id: "two-sixths", fraction: "2/6", pair: "sixths" },
+            { id: "two-thirds-b", fraction: "2/3" },
+          ],
+        },
+        {
+          id: "s03-l03",
+          type: "pairQuiz",
+          prompt: TAP_LIKE_PAIRS,
+          // Six cards, two pairs and two distractors. Sevenths and fifths are the
+          // answers; the eighth and the ninth match nothing, including each other.
+          cards: [
+            { id: "three-sevenths", fraction: "3/7", pair: "sevenths" },
+            { id: "two-fifths", fraction: "2/5", pair: "fifths" },
+            { id: "three-eighths", fraction: "3/8" },
+            { id: "six-sevenths", fraction: "6/7", pair: "sevenths" },
+            { id: "four-ninths", fraction: "4/9" },
+            { id: "four-fifths", fraction: "4/5", pair: "fifths" },
+          ],
+        },
+        {
+          id: "s03-l04",
+          type: "pairQuiz",
+          prompt: TAP_LIKE_PAIRS,
+          // The last board, and the closest reading of it: eighths and ninths are
+          // the two pairs, one apart on the bottom and sharing the top number 5
+          // across them, so the answers have to be told apart rather than merely
+          // spotted.
+          cards: [
+            { id: "five-eighths", fraction: "5/8", pair: "eighths" },
+            { id: "two-sevenths", fraction: "2/7" },
+            { id: "five-ninths-b", fraction: "5/9", pair: "ninths" },
+            { id: "two-eighths", fraction: "2/8", pair: "eighths" },
+            { id: "four-fifths-b", fraction: "4/5" },
+            { id: "seven-ninths", fraction: "7/9", pair: "ninths" },
+          ],
+        },
+      ],
+    },
+  ];
+
+  /* Sections flattened into the order the game runs them, each level carrying
+     the where-am-I facts the screens and the router need. */
+  const PAGES = SECTIONS.flatMap((section, sectionIndex) =>
+    section.levels.map((level, levelIndex) => ({
+      ...level,
+      sectionId: section.id,
+      sectionTitle: section.title,
+      sectionIndex,
+      levelIndex,
+      levelNumber: levelIndex + 1,
+      levelCount: section.levels.length,
+      isLastInSection: levelIndex === section.levels.length - 1,
+      isLastPage: sectionIndex === SECTIONS.length - 1 && levelIndex === section.levels.length - 1,
+    })),
+  ).map((page, pageIndex, all) => ({ ...page, pageIndex, pageCount: all.length }));
+
+  const MARKUP = {
+    sliceQuiz: sliceQuizMarkup,
+    pictureQuiz: pictureQuizMarkup,
+    pairQuiz: pairQuizMarkup,
+  };
+
+  /* ------------------------------------------------------------------ art --
+     The section 2 pictures. Each is a self-contained SVG: the fraction it
+     represents is drawn, never labelled, so the child has to read the parts.
+     ---------------------------------------------------------------------- */
+
+  /* --------------------------------------------------------- picture kit --
+     A section 2 picture is a drawing of a fraction: one shape cut into equal
+     parts, with the parts that are not counted left blank. The four pictures
+     of level 1 were placed by hand. Everything after them is built from the
+     two shapes below, because eight and nine equal wedges are not something
+     to place by eye, and because a card that only has to name its colours
+     stays as short to read as the level record that uses it.
+
+       roundArt  a pie, a tart, a wheel, a fruit. `total` wedges, the first
+                 starting at the top and the rest running clockwise, with the
+                 blank ones leading.
+       gridArt   a tray or a bar. `cols` x `rows` pieces read left to right
+                 and top to bottom, with the blank ones trailing.
+
+     Both take a palette and a list of toppings, and the toppings are repeated
+     once per counted part - so the decoration follows the cuts instead of
+     being laid over them, and nothing ever strays onto a blank part.
+     ---------------------------------------------------------------------- */
+
+  const CUT_INK = "#202b31";
+  const BLANK_FILL = "#fffdf9";
+  const BLANK_EDGE = "#8b766b";
+  const BLANK_INNER = "#d8d0ca";
+
+  const ART_CX = 160;
+  const ART_CY = 125;
+  const ART_R = 96;
+
+  // SVG ids are document-wide and four pictures share the screen, so every
+  // gradient and filter below is prefixed with the id of the card that owns
+  // it. Two cards can then never end up painted from the same gradient.
+  function artId(cardId) {
+    return cardId.replace(/-(\w)/g, (unused, letter) => letter.toUpperCase());
+  }
+
+  function range(from, to) {
+    return Array.from({ length: to - from }, (unused, offset) => from + offset);
+  }
+
+  function artPoint(radius, degrees) {
+    const radians = (degrees * Math.PI) / 180;
+    return [round(ART_CX + radius * Math.cos(radians)), round(ART_CY + radius * Math.sin(radians))];
+  }
+
+  function wedgeStep(total) {
+    return 360 / total;
+  }
+
+  function wedgeStart(total, index) {
+    return -90 + index * wedgeStep(total);
+  }
+
+  function wedgePath(total, index, radius) {
+    const [x1, y1] = artPoint(radius, wedgeStart(total, index));
+    const [x2, y2] = artPoint(radius, wedgeStart(total, index + 1));
+    return `M${ART_CX} ${ART_CY} L${x1} ${y1} A${radius} ${radius} 0 0 1 ${x2} ${y2} Z`;
+  }
+
+  /* One topping spec, placed once inside every counted wedge. `radius` is a
+     share of the radius of the picture and `offset` a share of the half-wedge,
+     so one list reads the same whether the shape has three parts or nine. */
+  function wedgeToppings(total, filledIndexes, toppings) {
+    const half = wedgeStep(total) / 2;
+
+    return filledIndexes
+      .map((index) => {
+        const center = wedgeStart(total, index) + half;
+        return toppings
+          .map((topping) => {
+            const angle = center + topping.offset * half;
+            const [x, y] = artPoint(ART_R * topping.radius, angle);
+            const spin = topping.upright ? ` transform="rotate(${round(angle + 90)} ${x} ${y})"` : "";
+            const edge = topping.stroke ? ` stroke="${topping.stroke}" stroke-width="2"` : "";
+            return `<ellipse cx="${x}" cy="${y}" rx="${topping.rx}" ry="${topping.ry || topping.rx}" fill="${topping.fill}"${edge}${spin} />`;
+          })
+          .join("");
+      })
+      .join("");
+  }
+
+  // The pale line down the middle of a counted wedge: pith on the orange, and
+  // nothing at all on a shape that does not ask for one.
+  function wedgeSpokes(total, filledIndexes, spoke) {
+    if (!spoke) return "";
+
+    const paths = filledIndexes
+      .map((index) => {
+        const center = wedgeStart(total, index) + wedgeStep(total) / 2;
+        const [x1, y1] = artPoint(ART_R * 0.18, center);
+        const [x2, y2] = artPoint(ART_R * 0.76, center);
+        return `<path d="M${x1} ${y1} L${x2} ${y2}" />`;
+      })
+      .join("");
+
+    return `<g fill="none" stroke="${spoke.color}" stroke-width="${spoke.width}" stroke-linecap="round" opacity="${spoke.opacity}">${paths}</g>`;
+  }
+
+  function roundArt(cardId, spec) {
+    const { total, filled, skin, crust, flesh, shadow, toppings = [], spoke = null } = spec;
+    const key = artId(cardId);
+    const blankCount = total - filled;
+    const filledIndexes = range(blankCount, total);
+
+    // A blank wedge is cut at the full radius, crust and all: a piece that is
+    // not counted is gone from the whole picture, not just from its filling.
+    const blanks = range(0, blankCount)
+      .map(
+        (index) =>
+          `<path d="${wedgePath(total, index, ART_R)}" fill="${BLANK_FILL}" stroke="${CUT_INK}" stroke-width="5" stroke-linejoin="round" />`,
+      )
+      .join("");
+
+    const cuts = range(0, total)
+      .map((index) => {
+        const [x, y] = artPoint(ART_R, wedgeStart(total, index));
+        return `<path d="M${ART_CX} ${ART_CY} L${x} ${y}" />`;
+      })
+      .join("");
+
+    return `
+      <svg viewBox="0 0 320 250" role="img" aria-hidden="true">
+        <defs>
+          <radialGradient id="${key}Flesh" cx="40%" cy="36%" r="70%">
+            <stop offset="0" stop-color="${flesh[0]}" />
+            <stop offset="1" stop-color="${flesh[1]}" />
+          </radialGradient>
+          <filter id="${key}Shadow" x="-30%" y="-30%" width="170%" height="180%">
+            <feDropShadow dx="0" dy="9" stdDeviation="6" flood-color="${shadow}" flood-opacity=".26" />
+          </filter>
+        </defs>
+        <g filter="url(#${key}Shadow)">
+          <circle cx="${ART_CX}" cy="${ART_CY}" r="${ART_R}" fill="${crust || `url(#${key}Flesh)`}" stroke="${skin}" stroke-width="6" />
+          ${crust ? `<circle cx="${ART_CX}" cy="${ART_CY}" r="${ART_R - 12}" fill="url(#${key}Flesh)" />` : ""}
+          ${blanks}
+          <g fill="none" stroke="${CUT_INK}" stroke-width="4" stroke-linecap="round">${cuts}</g>
+          ${wedgeSpokes(total, filledIndexes, spoke)}
+          <g>${wedgeToppings(total, filledIndexes, toppings)}</g>
+          <circle cx="${ART_CX}" cy="${ART_CY}" r="${ART_R}" fill="none" stroke="${CUT_INK}" stroke-width="6" />
+        </g>
+      </svg>
+    `;
+  }
+
+  /* The tray the pieces are laid out in, lifted from the chocolate bar of
+     level 1 so a built picture sits at the same size as a drawn one. */
+  const CELL_AREA = { x: 62, y: 30, width: 196, height: 188 };
+
+  function gridArt(cardId, spec) {
+    const { cols, rows = 1, filled, piece, plate = "#f5f3ef", shadow, marks = [] } = spec;
+    const key = artId(cardId);
+    // Wide gaps are what make pieces read as separate pieces, but eight or
+    // nine of them across one tray have no room for those, so the gap closes
+    // as the count grows.
+    const gap = Math.max(cols, rows) > 5 ? 7 : 12;
+    const cellWidth = (CELL_AREA.width - (cols - 1) * gap) / cols;
+    const cellHeight = (CELL_AREA.height - (rows - 1) * gap) / rows;
+    // Every trim below is a share of the piece rather than a fixed number, so
+    // a stick one ninth of the tray wide keeps its outline and its inner line
+    // instead of being swallowed by them.
+    const edge = Math.min(5, Math.max(2.5, Math.min(cellWidth, cellHeight) / 18));
+    const inset = round(Math.min(12, cellWidth * 0.16, cellHeight * 0.16));
+    const corner = round(Math.min(8, cellWidth / 4));
+
+    const cells = range(0, cols * rows)
+      .map((index) => {
+        const x = round(CELL_AREA.x + (index % cols) * (cellWidth + gap));
+        const y = round(CELL_AREA.y + Math.floor(index / cols) * (cellHeight + gap));
+        const width = round(cellWidth);
+        const height = round(cellHeight);
+        const inner = `x="${round(x + inset)}" y="${round(y + inset)}" width="${round(width - inset * 2)}" height="${round(height - inset * 2)}" rx="${round(corner / 2)}"`;
+
+        if (index >= filled) {
+          return `
+          <g class="art-piece art-piece--blank">
+            <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${corner}" fill="#fff" stroke="${BLANK_EDGE}" stroke-width="${round(Math.max(2.5, edge - 1))}" />
+            <rect ${inner} fill="none" stroke="${BLANK_INNER}" stroke-width="${round(Math.max(2, edge * 0.6))}" />
+          </g>`;
+        }
+
+        // The highlight along the top of a piece needs somewhere to run; on a
+        // stick that thin there is nowhere, and the flecks carry it instead.
+        const shine =
+          width >= 24
+            ? `<path d="M${round(x + 5)} ${round(y + 6)}h${round(width - 10)}" stroke="url(#${key}Shine)" stroke-width="${round(Math.min(6, width / 3))}" stroke-linecap="round" />`
+            : "";
+
+        const flecks = marks
+          .map((mark) => {
+            const radius = round(Math.min(mark.r, cellWidth * 0.3, cellHeight * 0.3));
+            const border = mark.stroke ? ` stroke="${mark.stroke}" stroke-width="2"` : "";
+            return `<circle cx="${round(x + mark.fx * width)}" cy="${round(y + mark.fy * height)}" r="${radius}" fill="${mark.fill}"${border} />`;
+          })
+          .join("");
+
+        return `
+          <g class="art-piece">
+            <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${corner}" fill="url(#${key}Fill)" stroke="${piece.edge}" stroke-width="${round(edge)}" />
+            <rect ${inner} fill="none" stroke="${piece.inner}" stroke-width="${round(Math.max(2, edge - 1))}" />
+            ${shine}${flecks}
+          </g>`;
+      })
+      .join("");
+
+    return `
+      <svg viewBox="0 0 320 240" role="img" aria-hidden="true">
+        <defs>
+          <linearGradient id="${key}Fill" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="${piece.light}" />
+            <stop offset=".55" stop-color="${piece.mid}" />
+            <stop offset="1" stop-color="${piece.dark}" />
+          </linearGradient>
+          <linearGradient id="${key}Shine" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="${piece.shine}" stop-opacity=".8" />
+            <stop offset=".2" stop-color="${piece.shine}" stop-opacity="0" />
+          </linearGradient>
+          <filter id="${key}Shadow" x="-30%" y="-30%" width="170%" height="180%">
+            <feDropShadow dx="0" dy="8" stdDeviation="5" flood-color="${shadow}" flood-opacity=".28" />
+          </filter>
+        </defs>
+        <rect x="44" y="16" width="232" height="208" rx="22" fill="${plate}" />
+        <g filter="url(#${key}Shadow)">${cells}</g>
+      </svg>
+    `;
+  }
+
+  /* Every built picture, keyed by the card id the level records ask for. The
+     shape in CARD_SHAPES picks the builder and the spec below is what that
+     shape needs in order to be drawn; how many parts are counted is written
+     here and the fraction it adds up to is written in the level record, which
+     is the one place the child is ever told what the picture is worth. */
+  const BUILT_ART = {
+    /* ----- level 2: three lots of four fifths, against three of five ----- */
+    "layer-cake": {
+      cols: 1,
+      rows: 5,
+      filled: 4,
+      plate: "#f7f1e6",
+      shadow: "#7a5322",
+      piece: { light: "#ffe0ab", mid: "#f3bd6f", dark: "#dc9840", edge: "#7a4a1c", inner: "#fff0d2", shine: "#fff6e4" },
+      marks: [
+        { fx: 0.27, fy: 0.5, r: 5, fill: "#e0506e" },
+        { fx: 0.5, fy: 0.5, r: 5, fill: "#e0506e" },
+        { fx: 0.73, fy: 0.5, r: 5, fill: "#e0506e" },
+      ],
+    },
+    "wafer-bar": {
+      cols: 5,
+      filled: 3,
+      plate: "#f5efe4",
+      shadow: "#7d5626",
+      piece: { light: "#ffe9bd", mid: "#f4c67c", dark: "#d69a45", edge: "#8a5a24", inner: "#fff5db", shine: "#fff8e8" },
+      marks: [
+        { fx: 0.5, fy: 0.28, r: 4, fill: "#d89f57" },
+        { fx: 0.5, fy: 0.57, r: 4, fill: "#d89f57" },
+        { fx: 0.5, fy: 0.85, r: 4, fill: "#d89f57" },
+      ],
+    },
+    orange: {
+      total: 5,
+      filled: 4,
+      skin: "#a85a08",
+      crust: "#e8630b",
+      flesh: ["#ffbe57", "#f5820b"],
+      shadow: "#a35b0d",
+      spoke: { color: "#fff3d6", width: 5, opacity: 0.75 },
+      toppings: [{ radius: 0.36, offset: 0, rx: 4, ry: 7, fill: "#fff6df", upright: true }],
+    },
+    "jelly-tart": {
+      total: 5,
+      filled: 4,
+      skin: "#8a5a1e",
+      crust: "#e8b96a",
+      flesh: ["#ff6f8b", "#e12f52"],
+      shadow: "#8f3a2a",
+      toppings: [
+        { radius: 0.46, offset: -0.32, rx: 8, fill: "#fff4e6", stroke: "#f0d8bb" },
+        { radius: 0.7, offset: 0.34, rx: 6, fill: "#8e2148" },
+      ],
+    },
+
+    /* ----- level 3: two trays of five eighths, against three of eight and
+       five of six ----- */
+    "brownie-tray": {
+      cols: 4,
+      rows: 2,
+      filled: 5,
+      plate: "#f3ece2",
+      shadow: "#3a1c0c",
+      piece: { light: "#8c5a2b", mid: "#5f3216", dark: "#3b1d0b", edge: "#2c1408", inner: "#a9703a", shine: "#d79a5e" },
+      marks: [
+        { fx: 0.5, fy: 0.33, r: 5, fill: "#2f1608" },
+        { fx: 0.38, fy: 0.66, r: 4, fill: "#c68a4b" },
+      ],
+    },
+    "granola-bar": {
+      cols: 8,
+      filled: 5,
+      plate: "#f6f0e5",
+      shadow: "#7d5322",
+      piece: { light: "#f0c987", mid: "#d9a253", dark: "#b57a32", edge: "#7a4c1d", inner: "#f7ddab", shine: "#ffeecb" },
+      marks: [
+        { fx: 0.5, fy: 0.26, r: 3, fill: "#8a5a28" },
+        { fx: 0.5, fy: 0.52, r: 3, fill: "#8a5a28" },
+        { fx: 0.5, fy: 0.78, r: 3, fill: "#8a5a28" },
+      ],
+    },
+    "apple-pie": {
+      total: 8,
+      filled: 3,
+      skin: "#8d5a20",
+      crust: "#c07a33",
+      flesh: ["#f3b45f", "#c9761f"],
+      shadow: "#8b5a1e",
+      toppings: [
+        { radius: 0.46, offset: -0.3, rx: 6, ry: 9, fill: "#c9622a", upright: true },
+        { radius: 0.72, offset: 0.32, rx: 5, fill: "#a8461c" },
+      ],
+    },
+    "cheese-wheel": {
+      total: 6,
+      filled: 5,
+      skin: "#8d6414",
+      crust: "#e8850f",
+      flesh: ["#ffe98f", "#f9cf4a"],
+      shadow: "#8d6a14",
+      toppings: [
+        { radius: 0.44, offset: -0.34, rx: 8, fill: "#e5ac2c" },
+        { radius: 0.7, offset: 0.3, rx: 6, fill: "#e5ac2c" },
+      ],
+    },
+
+    /* ----- level 4: three lots of four ninths, against four of six ----- */
+    "candy-pack": {
+      cols: 9,
+      filled: 4,
+      plate: "#f2f6f8",
+      shadow: "#1d6d86",
+      piece: { light: "#d6f5ff", mid: "#7fd8ef", dark: "#3fb0d0", edge: "#14647e", inner: "#ecfcff", shine: "#ffffff" },
+      marks: [
+        { fx: 0.5, fy: 0.3, r: 3, fill: "#2f97b5" },
+        { fx: 0.5, fy: 0.7, r: 3, fill: "#2f97b5" },
+      ],
+    },
+    "fudge-tray": {
+      cols: 3,
+      rows: 3,
+      filled: 4,
+      plate: "#f4ece3",
+      shadow: "#4c2712",
+      piece: { light: "#c98a5a", mid: "#9a5a2c", dark: "#6b3413", edge: "#4a2410", inner: "#dba875", shine: "#eec49a" },
+      marks: [{ fx: 0.5, fy: 0.44, r: 7, fill: "#f0d3ad", stroke: "#b3855a" }],
+    },
+    "jam-tart": {
+      total: 6,
+      filled: 4,
+      skin: "#7a4a1a",
+      crust: "#edc07a",
+      flesh: ["#a06ae0", "#6b32a8"],
+      shadow: "#4a2a72",
+      toppings: [
+        { radius: 0.5, offset: -0.3, rx: 6, fill: "#3f1a6b" },
+        { radius: 0.74, offset: 0.32, rx: 5, fill: "#dcc6f7" },
+      ],
+    },
+    "berry-pie": {
+      total: 9,
+      filled: 4,
+      skin: "#8a4a1c",
+      crust: "#e6b271",
+      flesh: ["#ff7d92", "#c9214a"],
+      shadow: "#8a2038",
+      toppings: [
+        { radius: 0.5, offset: -0.15, rx: 5, ry: 7, fill: "#7d0f31", upright: true },
+        { radius: 0.74, offset: 0.28, rx: 4, fill: "#ffd0dc" },
+      ],
+    },
+  };
+
+  function buildArt(specs) {
+    const built = {};
+    Object.keys(specs).forEach((cardId) => {
+      const spec = specs[cardId];
+      built[cardId] = CARD_SHAPES[cardId] === "round" ? roundArt(cardId, spec) : gridArt(cardId, spec);
+    });
+    return built;
+  }
+
+  const ART = {
+    "chocolate-bar": `
+      <svg viewBox="0 0 320 240" role="img" aria-hidden="true">
+        <defs>
+          <linearGradient id="chocolateFill" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#9a4c20" />
+            <stop offset=".55" stop-color="#6e2f13" />
+            <stop offset="1" stop-color="#431b0d" />
+          </linearGradient>
+          <linearGradient id="chocolateShine" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#d1844a" stop-opacity=".8" />
+            <stop offset=".2" stop-color="#7d3617" stop-opacity="0" />
+          </linearGradient>
+          <filter id="chocolateShadow" x="-30%" y="-30%" width="170%" height="180%">
+            <feDropShadow dx="0" dy="8" stdDeviation="5" flood-color="#43200f" flood-opacity=".28" />
+          </filter>
+        </defs>
+        <rect x="44" y="16" width="232" height="208" rx="22" fill="#f5f3ef" />
+        <g filter="url(#chocolateShadow)">
+          <g class="chocolate-piece">
+            <rect x="62" y="30" width="92" height="88" rx="8" fill="url(#chocolateFill)" stroke="#391608" stroke-width="5" />
+            <rect x="74" y="42" width="68" height="63" rx="4" fill="none" stroke="#b96832" stroke-width="4" />
+            <path d="M67 36h80" stroke="url(#chocolateShine)" stroke-width="6" stroke-linecap="round" />
+          </g>
+          <g class="chocolate-piece">
+            <rect x="166" y="30" width="92" height="88" rx="8" fill="url(#chocolateFill)" stroke="#391608" stroke-width="5" />
+            <rect x="178" y="42" width="68" height="63" rx="4" fill="none" stroke="#b96832" stroke-width="4" />
+            <path d="M171 36h80" stroke="url(#chocolateShine)" stroke-width="6" stroke-linecap="round" />
+          </g>
+          <g class="chocolate-piece">
+            <rect x="62" y="130" width="92" height="88" rx="8" fill="url(#chocolateFill)" stroke="#391608" stroke-width="5" />
+            <rect x="74" y="142" width="68" height="63" rx="4" fill="none" stroke="#b96832" stroke-width="4" />
+            <path d="M67 136h80" stroke="url(#chocolateShine)" stroke-width="6" stroke-linecap="round" />
+          </g>
+          <g class="empty-piece">
+            <rect x="166" y="130" width="92" height="88" rx="8" fill="#fff" stroke="#8b766b" stroke-width="4" />
+            <rect x="178" y="142" width="68" height="63" rx="4" fill="none" stroke="#d8d0ca" stroke-width="3" />
+          </g>
+        </g>
+      </svg>
+    `,
+
+    sandwich: `
+      <svg viewBox="0 0 320 240" role="img" aria-hidden="true">
+        <defs>
+          <linearGradient id="breadFill" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fff1c9" />
+            <stop offset="1" stop-color="#eecb83" />
+          </linearGradient>
+          <filter id="sandwichShadow" x="-30%" y="-30%" width="170%" height="180%">
+            <feDropShadow dx="0" dy="9" stdDeviation="6" flood-color="#78501e" flood-opacity=".24" />
+          </filter>
+        </defs>
+        <ellipse cx="160" cy="207" rx="112" ry="17" fill="#b6dce9" opacity=".7" />
+        <g filter="url(#sandwichShadow)">
+          <path d="M76 38H244V206Z" fill="#fff" stroke="#6d5a42" stroke-width="5" stroke-linejoin="round" />
+          <path d="M76 38V206H244Z" fill="#58ba49" stroke="#6d5a42" stroke-width="5" stroke-linejoin="round" />
+          <path d="M82 195H229L82 48Z" fill="#e94c4f" />
+          <path d="M82 183H216L82 49Z" fill="#f2ce37" />
+          <path d="M82 38V171L216 206H244Z" fill="url(#breadFill)" stroke="#cf7c25" stroke-width="6" stroke-linejoin="round" />
+          <path d="M76 38 244 206" stroke="#6d5a42" stroke-width="5" stroke-linecap="round" />
+          <g fill="#d49a55" opacity=".65">
+            <circle cx="102" cy="75" r="4" /><circle cx="119" cy="112" r="3" />
+            <circle cx="151" cy="145" r="4" /><circle cx="188" cy="181" r="3" />
+          </g>
+        </g>
+      </svg>
+    `,
+
+    pizza: `
+      <svg viewBox="0 0 320 250" role="img" aria-hidden="true">
+        <defs>
+          <radialGradient id="pizzaCheese" cx="42%" cy="38%" r="68%">
+            <stop offset="0" stop-color="#ffd95f" />
+            <stop offset="1" stop-color="#f2a72d" />
+          </radialGradient>
+          <filter id="pizzaShadow" x="-30%" y="-30%" width="170%" height="180%">
+            <feDropShadow dx="0" dy="9" stdDeviation="6" flood-color="#8f5414" flood-opacity=".25" />
+          </filter>
+        </defs>
+        <g filter="url(#pizzaShadow)">
+          <circle cx="160" cy="125" r="96" fill="#c87720" stroke="#452514" stroke-width="5" />
+          <circle cx="160" cy="125" r="84" fill="url(#pizzaCheese)" />
+          <path d="M160 125 160 29 A96 96 0 0 1 243.1 77Z" fill="#fff" stroke="#202b31" stroke-width="5" stroke-linejoin="round" />
+          <g fill="none" stroke="#202b31" stroke-width="4" stroke-linecap="round">
+            <path d="M160 125V29" />
+            <path d="M160 125 243.1 77" />
+            <path d="M160 125 243.1 173" />
+            <path d="M160 125V221" />
+            <path d="M160 125 76.9 173" />
+            <path d="M160 125 76.9 77" />
+          </g>
+          <g fill="#d8442e" stroke="#9c2f20" stroke-width="2">
+            <circle cx="110" cy="88" r="11" /><circle cx="112" cy="151" r="11" />
+            <circle cx="151" cy="184" r="10" /><circle cx="201" cy="165" r="11" />
+            <circle cx="208" cy="111" r="10" />
+          </g>
+          <g fill="#5a9631">
+            <ellipse cx="139" cy="72" rx="7" ry="12" transform="rotate(-30 139 72)" />
+            <ellipse cx="92" cy="126" rx="7" ry="12" transform="rotate(35 92 126)" />
+            <ellipse cx="184" cy="198" rx="7" ry="12" transform="rotate(65 184 198)" />
+          </g>
+          <circle cx="160" cy="125" r="96" fill="none" stroke="#202b31" stroke-width="5" />
+        </g>
+      </svg>
+    `,
+
+    cookie: `
+      <svg viewBox="0 0 320 250" role="img" aria-hidden="true">
+        <defs>
+          <radialGradient id="cookieFill" cx="38%" cy="34%" r="70%">
+            <stop offset="0" stop-color="#f3b64d" />
+            <stop offset="1" stop-color="#bd681e" />
+          </radialGradient>
+          <filter id="cookieShadow" x="-30%" y="-30%" width="170%" height="180%">
+            <feDropShadow dx="0" dy="9" stdDeviation="6" flood-color="#754116" flood-opacity=".27" />
+          </filter>
+        </defs>
+        <g filter="url(#cookieShadow)">
+          <circle cx="160" cy="125" r="96" fill="url(#cookieFill)" stroke="#422719" stroke-width="6" />
+          <path d="M160 125V29 A96 96 0 0 1 256 125Z" fill="#fff" stroke="#202b31" stroke-width="5" stroke-linejoin="round" />
+          <g fill="none" stroke="#202b31" stroke-width="4" stroke-linecap="round">
+            <path d="M160 125V29" />
+            <path d="M160 125H256" />
+            <path d="M160 125V221" />
+            <path d="M160 125H64" />
+          </g>
+          <g fill="#603015" stroke="#3a1c0d" stroke-width="2">
+            <circle cx="111" cy="76" r="10" /><circle cx="139" cy="104" r="8" />
+            <circle cx="91" cy="137" r="9" /><circle cx="128" cy="169" r="10" />
+            <circle cx="188" cy="160" r="9" /><circle cx="216" cy="182" r="10" />
+            <circle cx="155" cy="202" r="7" />
+          </g>
+          <g fill="#e9a23d" opacity=".7">
+            <circle cx="87" cy="98" r="4" /><circle cx="145" cy="60" r="4" />
+            <circle cx="102" cy="187" r="4" /><circle cx="207" cy="143" r="4" />
+          </g>
+          <circle cx="160" cy="125" r="96" fill="none" stroke="#202b31" stroke-width="6" />
+        </g>
+      </svg>
+    `,
+
+    /* Levels 2 to 4, built rather than placed by hand. See the picture kit. */
+    ...buildArt(BUILT_ART),
+  };
+
+  return {
+    SECTIONS,
+    PAGES,
+    MARKUP,
+    NUMBER_WORDS,
+    numberWord,
+    fractionWords,
+    melonLayout,
+    melonMarkup,
+    miniSliceMarkup,
+    trayMarkup,
+    answersMarkup,
+    sliceGraphic,
+  };
+})();

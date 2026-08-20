@@ -1,0 +1,526 @@
+/* ===========================================================================
+   responsive.css - everything that changes with the shape of the screen.
+
+   Loaded last, so a rule here wins over the same rule in style.css at equal
+   specificity. Two consequences worth knowing before editing:
+
+     * blocks are ordered narrowest-condition-last within a section, because
+       that is the order the original layout relied on;
+     * a state rule in style.css (`.is-explaining`, `.is-complete`) still wins
+       by specificity - but where a viewport rule and a state rule declare the
+       same property at equal specificity, the state has to be restated here.
+       There is one of those, marked below.
+
+   Contents
+     1. slice quiz - side by side (landscape and laptop)
+     2. slice quiz - roomy desktop
+     3. slice quiz - short landscape
+     4. slice quiz - stacked (portrait tablet and phone)
+     5. picture quiz - short laptop
+     6. picture quiz - short landscape
+     7. picture quiz - one column
+     8. pair quiz - smaller cards
+     9. chrome bands - short screens
+   ======================================================================== */
+
+/* ======================================= 1. slice quiz - side by side =====
+   Landscape and laptop screens: the melon and the question sit next to each
+   other so the whole page fits in one screen height with no scrolling.
+   ======================================================================== */
+
+@media (min-width: 620px) and (min-aspect-ratio: 1 / 1) {
+  .game-shell {
+    padding: clamp(8px, 2.4svh, 26px) clamp(12px, 2.6vw, 44px);
+  }
+
+  .screen--slice-quiz {
+    --card-size: min(74svh, 44vw);
+    --col-gap: clamp(18px, 3.4vw, 64px);
+    /* Distance from the card's resting centre to the board's centre, so the
+       intro can stage the melon mid-screen. Column 1 is 46% of (board - gap),
+       so its centre sits at 23% of that; the board centre is at 50cqw. */
+    --card-travel: calc(27cqw + 0.23 * var(--col-gap));
+
+    width: min(1400px, 100%);
+    align-self: stretch;
+    /* cqw above measures this board. */
+    container-type: size;
+    display: grid;
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+    gap: var(--col-gap);
+    /* The header strip stays reserved here too, so the progress bar sits in
+       the same band it does on every other page rather than floating over a
+       full-height board. The melon column gives up the strip's height; it is
+       capped by the row either way. */
+    padding-top: var(--board-pad-top);
+    /* The column split animates when the lesson opens. The page-change
+       transition from style.css is restated because this rule would otherwise
+       replace it wholesale. */
+    transition:
+      grid-template-columns 0.85s cubic-bezier(0.2, 0.85, 0.25, 1),
+      opacity 0.34s ease,
+      transform 0.42s cubic-bezier(0.2, 0.85, 0.25, 1);
+  }
+
+  /* z-index is deliberately not set here: the card keeps the 3 it has from
+     style.css, which leaves the lift to 7 while explaining intact. */
+  .screen--slice-quiz .picture-card,
+  .screen--slice-quiz.is-ready .picture-card {
+    position: relative;
+    top: auto;
+    left: auto;
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: center;
+    /* Width may be capped by the column, height follows it, and --card-size
+       keeps that height under the row so max-height never has to kick in. */
+    width: min(100%, var(--card-size));
+    height: auto;
+    max-height: 100%;
+    aspect-ratio: 1 / 0.94;
+    transform: none;
+    animation: card-pop 0.78s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+    /* `translate`/`scale` rather than `transform`: they compose with the
+       pop-in animation instead of being overridden by its forwards fill. */
+    translate: 0 0;
+    scale: 1;
+    transition:
+      translate 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
+      scale 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
+      box-shadow 0.4s ease;
+  }
+
+  /* Intro: the melon holds the middle of the screen, then glides into its
+     column as the question arrives. */
+  .screen--slice-quiz:not(.is-ready) .picture-card {
+    translate: var(--card-travel) 0;
+    scale: 1.06;
+  }
+
+  .screen--slice-quiz .quiz-content {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+    min-width: 0;
+  }
+
+  .screen--slice-quiz .prompt-banner {
+    width: 100%;
+    min-height: clamp(46px, 11svh, 86px);
+    margin-bottom: clamp(12px, 3.2svh, 30px);
+  }
+
+  .screen--slice-quiz .prompt-title {
+    font-size: clamp(18px, min(2.5vw, 5.2svh), 44px);
+  }
+
+  .screen--slice-quiz .prompt-rays {
+    font-size: clamp(15px, 1.7vw, 30px);
+  }
+
+  /* 2 x 2 keeps the buttons chunky beside the tall melon card. */
+  .screen--slice-quiz .answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(10px, 2.2svh, 26px) clamp(12px, 1.8vw, 32px);
+  }
+
+  .screen--slice-quiz .answer {
+    min-height: clamp(58px, 15svh, 140px);
+  }
+
+  .screen--slice-quiz .fraction {
+    width: clamp(40px, min(4vw, 8svh), 84px);
+    font-size: clamp(24px, min(3.2vw, 6.4svh), 60px);
+  }
+
+  .screen--slice-quiz .feedback {
+    min-height: clamp(20px, 3.4svh, 32px);
+    margin-top: clamp(8px, 2.4svh, 24px);
+    font-size: clamp(13px, min(1.5vw, 2.8svh), 25px);
+  }
+
+  .sky-decoration--one {
+    top: 10%;
+    left: 4%;
+  }
+
+  .sky-decoration--two {
+    top: 16%;
+    right: 4%;
+  }
+
+  /* The counting lesson takes over the question column, and the finished
+     fraction stands beside it rather than under it. */
+  .screen--slice-quiz .fraction-lesson {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    min-width: 0;
+    margin-top: 0;
+    padding-right: clamp(132px, 13vw, 174px);
+  }
+
+  .screen--slice-quiz .lesson-fraction-card {
+    position: absolute;
+    top: 55%;
+    right: clamp(10px, 1.8vw, 28px);
+    margin-top: 0;
+    transform: translateY(-50%);
+  }
+
+  .screen--slice-quiz.is-transitioning .picture-card,
+  .screen--slice-quiz.is-explaining .picture-card {
+    scale: 1.04;
+  }
+
+  .screen--slice-quiz.is-explaining {
+    grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+  }
+}
+
+/* =================================== 2. slice quiz - roomy desktop =======
+   Enough width for the four answers to fit on one row again.
+   ======================================================================== */
+
+@media (min-width: 1180px) and (min-aspect-ratio: 4 / 3) {
+  .screen--slice-quiz {
+    /* A wider board lets the melon card grow into the extra screen height. */
+    width: min(1600px, 100%);
+    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+    /* Column 1 is 42% here, so its centre moves to 21% of (board - gap). */
+    --card-travel: calc(29cqw + 0.21 * var(--col-gap));
+  }
+
+  .screen--slice-quiz .answers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .screen--slice-quiz .answer {
+    min-height: clamp(96px, 22svh, 170px);
+  }
+}
+
+/* ================================== 3. slice quiz - short landscape ======
+   Phones on their side: trim the chrome further.
+   ======================================================================== */
+
+@media (min-aspect-ratio: 1 / 1) and (max-height: 480px) {
+  .screen--slice-quiz .picture-card,
+  .screen--slice-quiz.is-ready .picture-card {
+    border-width: 4px;
+    border-radius: 20px;
+    box-shadow: 8px 9px 0 var(--shadow);
+  }
+
+  /* Restated state: the rule above declares box-shadow at the same
+     specificity as the explaining lift in style.css, and this file loads
+     later - so without this the card would lose its lift here alone. */
+  .screen--slice-quiz.is-transitioning .picture-card,
+  .screen--slice-quiz.is-explaining .picture-card {
+    box-shadow:
+      clamp(12px, 1.8vw, 22px) clamp(16px, 2.2vw, 28px) 0 var(--shadow),
+      0 24px 50px rgba(32, 126, 173, 0.2);
+  }
+
+  .screen--slice-quiz .prompt-banner {
+    border-width: 3px;
+    border-radius: 16px;
+    box-shadow: 6px 7px 0 rgba(76, 157, 205, 0.22);
+  }
+
+  .screen--slice-quiz .answer {
+    border-width: 3px;
+    border-radius: 16px;
+  }
+
+  .screen--slice-quiz .spark {
+    display: none;
+  }
+}
+
+/* ========================================= 4. slice quiz - stacked =======
+   Portrait phones and tablets keep the melon above the question.
+   ======================================================================== */
+
+@media (max-width: 820px) {
+  .screen--slice-quiz {
+    --card-h: clamp(190px, 30svh, 300px);
+    --card-h-intro: clamp(230px, 38svh, 360px);
+  }
+
+  .screen--slice-quiz .progress {
+    right: 4px;
+  }
+
+  .screen--slice-quiz .prompt-banner {
+    width: 100%;
+  }
+
+  .screen--slice-quiz .prompt-rays {
+    display: none;
+  }
+
+  .screen--slice-quiz .answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(12px, 2.4svh, 24px) clamp(12px, 3vw, 18px);
+  }
+
+  .screen--slice-quiz .fraction-lesson {
+    max-width: 680px;
+  }
+}
+
+@media (max-width: 520px) {
+  .screen--slice-quiz .fraction-lesson {
+    padding: 14px 12px 18px;
+    border-radius: 24px;
+  }
+
+  .screen--slice-quiz .lesson-heading {
+    margin-bottom: 12px;
+  }
+
+  .screen--slice-quiz .lesson-step {
+    gap: 9px;
+  }
+
+  .screen--slice-quiz .piece-tray {
+    --tray-gap: 3px;
+    padding: 5px 3px;
+  }
+
+  .screen--slice-quiz .lesson-slice {
+    width: min(18vw, 74px, calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count)));
+  }
+
+  .screen--slice-quiz .lesson-slice--outline {
+    width: min(15.5vw, 62px, calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count)));
+  }
+
+  .screen--slice-quiz .lesson-fraction-card {
+    width: 104px;
+    height: 118px;
+  }
+}
+
+@media (max-width: 430px) {
+  .screen--slice-quiz {
+    --card-h: clamp(172px, 28svh, 274px);
+    --card-h-intro: clamp(210px, 34svh, 320px);
+  }
+
+  .screen--slice-quiz .progress {
+    right: 0;
+  }
+
+  .screen--slice-quiz .answer {
+    min-height: clamp(80px, 14svh, 130px);
+  }
+}
+
+/* ================================== 5. picture quiz - short laptop =======
+   Wide but not tall: the pictures give up height before the sentence does.
+   ======================================================================== */
+
+@media (min-width: 1050px) and (max-height: 760px) {
+  .screen--picture-quiz .object-grid {
+    --card-size: clamp(140px, 28.2svh, 232px);
+  }
+
+  .screen--picture-quiz .feedback-panel {
+    margin-top: 12px;
+  }
+}
+
+/* ================================ 6. picture quiz - short landscape ====== */
+
+@media (min-aspect-ratio: 1 / 1) and (max-height: 680px) {
+  .game-shell[data-screen="picture-quiz"] {
+    padding-block: 9px;
+  }
+
+  .screen--picture-quiz .prompt-banner {
+    min-height: 54px;
+    padding-block: 7px;
+  }
+
+  .screen--picture-quiz .object-grid {
+    --card-size: clamp(122px, 30.4svh, 212px);
+    gap: 22px 26px;
+  }
+
+  .screen--picture-quiz .object-card {
+    padding-block: 4px;
+  }
+
+  .screen--picture-quiz .feedback-panel {
+    bottom: clamp(48px, 8svh, 66px);
+    min-height: 48px;
+  }
+
+}
+
+/* ===================================== 7. picture quiz - one column ====== */
+
+@media (max-width: 700px) {
+  /* Four stacked pictures are taller than the viewport, so the page starts at
+     the top and scrolls rather than being centred and clipped. */
+  .game-shell[data-screen="picture-quiz"] {
+    align-items: start;
+    padding: 14px;
+  }
+
+  .screen--picture-quiz .prompt-title {
+    flex-wrap: wrap;
+  }
+
+  .screen--picture-quiz .prompt-rays {
+    display: none;
+  }
+
+  .screen--picture-quiz .object-grid {
+    --card-size: min(282px, 71vw);
+    grid-template-columns: var(--card-size);
+    gap: 28px;
+  }
+}
+
+@media (max-width: 430px) {
+  .screen--picture-quiz .prompt-banner {
+    padding: 10px 14px;
+  }
+
+  .screen--picture-quiz .prompt-title {
+    font-size: 22px;
+  }
+
+  .screen--picture-quiz .object-grid {
+    --card-size: min(230px, 75vw);
+  }
+}
+
+/* ======================================== 8. pair quiz - smaller cards ===
+   Section 3's board. Landscape-format cards fit a phone two-across, so unlike
+   section 2 this board never drops to one column - it only ever gets smaller.
+   The four blocks below are the same four ranges section 2 uses above, in the
+   same narrowest-condition-last order.
+   ======================================================================== */
+
+/* Wide but not tall: the cards give up height before the sentence does. Same
+   arithmetic as the base rule, over section 2's 28.2svh card for this range,
+   and trimmed by the same tenth for the same reason. */
+@media (min-width: 1050px) and (max-height: 760px) {
+  .screen--pair-quiz .pair-grid {
+    --card-size: clamp(132px, 42svh, 340px);
+  }
+
+  .screen--pair-quiz .pair-grid--six {
+    --card-size: clamp(110px, min(26.5vw, 38svh), 262px);
+  }
+}
+
+/* Phones on their side. */
+@media (min-aspect-ratio: 1 / 1) and (max-height: 680px) {
+  .game-shell[data-screen="pair-quiz"] {
+    padding-block: 9px;
+  }
+
+  .screen--pair-quiz .prompt-banner {
+    min-height: 52px;
+    padding-block: 7px;
+  }
+
+  /* Over section 2's 30.4svh card. The vw term earns its place here: the
+     range takes in square viewports, where cards this tall would otherwise be
+     wider than the room there is for two of them. */
+  .screen--pair-quiz .pair-grid {
+    --card-size: clamp(126px, min(44vw, 49svh), 341px);
+    gap: 22px 24px;
+  }
+
+  .screen--pair-quiz .pair-grid--six {
+    --card-size: clamp(104px, min(29vw, 44svh), 252px);
+  }
+
+  .screen--pair-quiz .feedback-panel {
+    bottom: clamp(48px, 8svh, 66px);
+    min-height: 48px;
+  }
+
+}
+
+@media (max-width: 700px) {
+  .screen--pair-quiz .prompt-title {
+    flex-wrap: wrap;
+  }
+
+  .screen--pair-quiz .prompt-rays {
+    display: none;
+  }
+
+  .screen--pair-quiz .pair-grid {
+    --card-size: min(220px, 42vw);
+    gap: 22px 18px;
+  }
+
+  .screen--pair-quiz .pair-grid--six {
+    --card-size: min(168px, 28.5vw);
+  }
+}
+
+@media (max-width: 430px) {
+  .screen--pair-quiz .prompt-banner {
+    padding: 10px 14px;
+  }
+
+  .screen--pair-quiz .prompt-title {
+    font-size: 21px;
+  }
+
+  .screen--pair-quiz .pair-grid {
+    --card-size: min(176px, 43vw);
+    gap: 18px 14px;
+  }
+
+  /* A phone is the one place the third column costs more than the third row
+     does: three cards across this width leaves each of them too small to read
+     two digits off comfortably, and there is height here to spare. So the
+     six-card boards drop back to the two-column board, three rows deep. */
+  .screen--pair-quiz .pair-grid--six {
+    --card-size: min(176px, 43vw);
+    grid-template-columns: repeat(2, var(--card-size));
+  }
+
+  .screen--pair-quiz .pair-card {
+    border-radius: 20px;
+  }
+}
+
+/* ==================================== 9. chrome bands - short screens ====
+   The header and footer strips are one size across the whole game, so they
+   are resized here in one place rather than per page. Both blocks set tokens
+   only; every rule that reads them is in style.css section 6.
+
+   Ordered the other way round to the rest of the file - the short-screen
+   block last - because where a viewport is both narrow and short, it is the
+   height that is running out, and the height is what these two strips cost.
+   ======================================================================== */
+
+@media (max-width: 430px) {
+  :root {
+    --chrome-gap: 10px;
+  }
+}
+
+/* Phones on their side: the strips give up what they can so the board keeps
+   its height. The button loses the same 6px of padding it used to lose here
+   through a rule of section 2's own, and the footer strip follows it down on
+   its own, being measured from the button. */
+@media (min-aspect-ratio: 1 / 1) and (max-height: 680px) {
+  :root {
+    --chrome-gap: 6px;
+    --action-pad-y: 7px;
+  }
+}
