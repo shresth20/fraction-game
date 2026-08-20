@@ -70,6 +70,15 @@ const lessonNextButton = document.querySelector("[data-lesson-next]");
 const lessonNextLabel = document.querySelector("[data-next-label]");
 const startScreen = document.querySelector("[data-start-screen]");
 const startButton = document.querySelector("[data-start-button]");
+const themeMusic = document.querySelector("[data-theme-music]");
+const correctSound = document.querySelector("[data-correct-sound]");
+const wrongSound = document.querySelector("[data-wrong-sound]");
+
+// The theme is meant to sit under everything, not alongside it - hence a level
+// this low. It drops further still while the prompt is being read out, so the
+// voice never has to compete with it.
+const THEME_VOLUME = 0.085;
+const THEME_VOLUME_DUCKED = 0.026;
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const revealDelay = reducedMotion ? 50 : 1350;
@@ -361,9 +370,11 @@ function startGame() {
   if (gameStarted || startButton.disabled) return;
   gameStarted = true;
 
-  // Same gesture, both audio paths: this opens the WebAudio context used by the
-  // answer sounds while the browser is still treating the tap as user intent.
+  // Same gesture, every audio path: this opens the WebAudio context used by the
+  // counting sounds and starts the theme, while the browser is still treating
+  // the tap as user intent.
   getAudioContext();
+  startThemeMusic();
 
   startScreen.classList.add("is-dismissed");
   window.setTimeout(() => startScreen.remove(), reducedMotion ? 30 : 700);
@@ -442,6 +453,7 @@ function stopTrackingNarration() {
 function showPromptBanner() {
   promptBanner.classList.remove("is-collapsing", "is-spoken");
   promptBanner.classList.add("is-speaking");
+  duckThemeMusic(true);
 }
 
 function hidePromptBanner() {
@@ -450,6 +462,7 @@ function hidePromptBanner() {
   // The banner leaving is the cue for the options to come forward, so the grow
   // and the fold run together as one movement rather than one after the other.
   setAnswersLocked(false);
+  duckThemeMusic(false);
 
   // Freeze the rendered height so the collapse has a value to animate from.
   promptBanner.style.setProperty("--banner-h", `${promptBanner.offsetHeight}px`);
@@ -622,22 +635,92 @@ function stopSounds() {
     }
   });
   activeOscillators.clear();
+
+  // The answer clips belong to the level being torn down. The theme is
+  // deliberately not in here: it is the one sound that never stops.
+  [correctSound, wrongSound].forEach((clip) => {
+    clip.pause();
+    try {
+      clip.currentTime = 0;
+    } catch {
+      // Same as above - harmless before metadata is in.
+    }
+  });
+}
+
+/* ------------------------------------------------------- recorded audio --
+   The answer clips and the theme are real files rather than oscillators. Volume
+   is ramped rather than set, because a loop that snaps between two levels is
+   more noticeable than the change it is making.
+   ---------------------------------------------------------------------- */
+
+const audioFades = new Map();
+
+function fadeAudio(element, target, duration) {
+  const running = audioFades.get(element);
+  if (running) window.cancelAnimationFrame(running);
+
+  const from = element.volume;
+  const distance = target - from;
+
+  if (!distance || duration <= 0 || reducedMotion) {
+    element.volume = target;
+    audioFades.delete(element);
+    return;
+  }
+
+  const startedAt = performance.now();
+  const step = () => {
+    const progress = Math.min(1, (performance.now() - startedAt) / duration);
+    element.volume = Math.min(1, Math.max(0, from + distance * progress));
+    if (progress < 1) {
+      audioFades.set(element, window.requestAnimationFrame(step));
+    } else {
+      audioFades.delete(element);
+    }
+  };
+
+  step();
+}
+
+function playClip(element, volume) {
+  element.volume = volume;
+  try {
+    element.currentTime = 0;
+  } catch {
+    // Rewinding before metadata has loaded throws; playback starts at 0 anyway.
+  }
+  const attempt = element.play();
+  if (attempt) attempt.catch(() => {});
+}
+
+// Only ever called from the tap that dismisses the start screen, so the browser
+// counts it as user intent and lets the loop through.
+function startThemeMusic() {
+  themeMusic.volume = 0;
+  const attempt = themeMusic.play();
+  if (attempt) attempt.catch(() => {});
+  // Fading up over a second and a half means the music arrives with the board
+  // instead of announcing itself.
+  fadeAudio(themeMusic, THEME_VOLUME, 1500);
+}
+
+function duckThemeMusic(ducked) {
+  // Quick to get out of the voice's way, slow to come back.
+  fadeAudio(themeMusic, ducked ? THEME_VOLUME_DUCKED : THEME_VOLUME, ducked ? 300 : 950);
 }
 
 function playCorrectSound() {
   stopSounds();
-  [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
-    playTone(frequency, index * 0.105, 0.38, index === 3 ? "sine" : "triangle", 0.12);
-  });
-  playTone(1318.51, 0.43, 0.65, "sine", 0.08);
+  playClip(correctSound, 0.55);
 }
 
 function playExplanationSound() {
   stopSounds();
-  // A gentle cue begins the guided count. Landing sounds are triggered by
-  // the actual flight completions so audio and motion always stay aligned.
-  playTone(330, 0, 0.2, "triangle", 0.08);
-  playTone(247, 0.13, 0.26, "triangle", 0.07);
+  // The clip is the "not quite" cue that opens the guided count. Landing sounds
+  // stay synthesised - they are triggered by the actual flight completions, so
+  // audio and motion cannot drift apart.
+  playClip(wrongSound, 0.5);
 }
 
 function waitFor(delay) {

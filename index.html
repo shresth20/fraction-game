@@ -133,6 +133,13 @@
       </section>
     </main>
 
+    <!-- Game audio. The theme loops from the first tap onwards; the two answer
+         clips are fired by app.js. All three sit outside .quiz-content, which
+         the lesson hides with `display: none`. -->
+    <audio data-theme-music preload="auto" loop src="audio/ThemeMusic.ogg"></audio>
+    <audio data-correct-sound preload="auto" src="audio/correct-answer.ogg"></audio>
+    <audio data-wrong-sound preload="auto" src="audio/incorrect-answer.ogg"></audio>
+
     <script src="app.js"></script>
   </body>
 </html>
