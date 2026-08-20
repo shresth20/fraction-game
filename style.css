@@ -1398,7 +1398,7 @@ button {
     0 clamp(5px, 0.7vw, 7px) 0 #106e9f,
     clamp(4px, 0.6vw, 7px) clamp(9px, 1.1vw, 13px) 0 rgba(79, 151, 194, 0.2);
   cursor: pointer;
-  font-size: clamp(14px, min(1.4vw, 2.4svh), 20px);
+  font-size: clamp(18px, min(1.4vw, 2.4svh), 20px);
   font-weight: 700;
   opacity: 0;
   pointer-events: none;
