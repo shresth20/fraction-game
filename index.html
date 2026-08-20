@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#eaf8ff" />
+    <title>Fractions</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- The game opens behind this. It hides the loading of the font and the
+         voice clip, and it collects the one tap browsers insist on before any
+         audio may play, so the spoken prompt is heard from level one. -->
+    <div class="start-screen" data-start-screen>
+      <div class="start-screen__panel">
+        <span class="start-screen__melon" aria-hidden="true">&#127817;</span>
+        <h1 class="start-screen__title">Fractions</h1>
+        <p class="start-screen__tagline">Learn fractions one slice at a time</p>
+
+        <p class="start-screen__loading" data-start-loading>
+          <span class="start-dot" aria-hidden="true"></span>
+          <span class="start-dot" aria-hidden="true"></span>
+          <span class="start-dot" aria-hidden="true"></span>
+          <span class="sr-only">Loading the game</span>
+        </p>
+
+        <button class="start-button" type="button" data-start-button disabled>
+          Tap to begin
+        </button>
+      </div>
+    </div>
+
+    <main class="game" aria-labelledby="game-title">
+      <div class="sky-decoration sky-decoration--one" aria-hidden="true"></div>
+      <div class="sky-decoration sky-decoration--two" aria-hidden="true"></div>
+
+      <section class="game-board" data-game-board>
+        <div class="progress" data-progress aria-label="Level 1 of 4">
+          <span class="progress__label" data-progress-label>1 of 4</span>
+          <span class="progress__track" aria-hidden="true">
+            <span class="progress__fill" data-progress-fill></span>
+          </span>
+        </div>
+
+        <div class="picture-card" data-picture-card>
+          <span class="spark spark--one" aria-hidden="true">✦</span>
+          <span class="spark spark--two" aria-hidden="true">✦</span>
+          <svg
+            class="watermelon"
+            viewBox="0 0 420 420"
+            role="img"
+            aria-labelledby="watermelon-title watermelon-description"
+          >
+            <title id="watermelon-title" data-melon-title>A watermelon divided into five slices</title>
+            <desc id="watermelon-description" data-melon-desc>Four of the five equal slices are colored.</desc>
+            <defs>
+              <radialGradient id="melonFlesh" cx="45%" cy="40%" r="70%">
+                <stop offset="0" stop-color="#ff6571" />
+                <stop offset="1" stop-color="#ff344d" />
+              </radialGradient>
+              <linearGradient id="melonRind" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#61d45a" />
+                <stop offset="1" stop-color="#24a84c" />
+              </linearGradient>
+              <filter id="softShadow" x="-30%" y="-30%" width="160%" height="170%">
+                <feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#126489" flood-opacity=".2" />
+              </filter>
+              <clipPath id="melonClip">
+                <circle cx="210" cy="210" r="172" />
+              </clipPath>
+            </defs>
+
+            <!-- Every piece below is rebuilt by app.js for the current level. -->
+            <g data-melon-body filter="url(#softShadow)"></g>
+          </svg>
+        </div>
+
+        <div class="quiz-content" data-quiz-content>
+          <audio
+            data-prompt-audio
+            preload="auto"
+            src="audio/Tap%20on%20the%20fraction%20shown.mp3"
+          ></audio>
+
+          <div class="prompt-banner" data-prompt-banner>
+            <span class="prompt-rays" aria-hidden="true">✦</span>
+            <h1 id="game-title">Tap on the fraction shown.</h1>
+            <span class="prompt-rays" aria-hidden="true">✦</span>
+          </div>
+
+          <div class="answers" data-answers aria-label="Choose an answer"></div>
+
+          <p class="feedback" data-feedback aria-live="polite"></p>
+        </div>
+
+        <section class="fraction-lesson" data-fraction-lesson aria-hidden="true" aria-labelledby="lesson-title">
+          <header class="lesson-heading">
+            <h2 id="lesson-title">Count the watermelon pieces</h2>
+          </header>
+
+          <div class="lesson-step lesson-step--numerator">
+            <div class="piece-tray piece-tray--filled" data-numerator-tray aria-label="Colored pieces"></div>
+          </div>
+
+          <div class="lesson-divider" aria-hidden="true"></div>
+
+          <div class="lesson-step lesson-step--denominator">
+            <div class="piece-tray piece-tray--all" data-denominator-tray aria-label="Pieces altogether"></div>
+          </div>
+
+          <div class="lesson-fraction-card" data-lesson-card aria-label="four fifths">
+            <span class="lesson-fraction-card__top" data-lesson-card-top>4</span>
+            <span class="lesson-fraction-card__line" aria-hidden="true"></span>
+            <span class="lesson-fraction-card__bottom" data-lesson-card-bottom>5</span>
+          </div>
+        </section>
+
+        <button class="lesson-next" type="button" data-lesson-next disabled>
+          <span data-next-label>Next</span>
+          <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
+        </button>
+
+        <div class="confetti" data-confetti aria-hidden="true"></div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
