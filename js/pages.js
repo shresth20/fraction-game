@@ -11,6 +11,7 @@
      sliceQuiz    - a watermelon cut into equal slices, four fraction options.
      pictureQuiz  - a grid of pictures; tap the ones showing the target fraction.
      pairQuiz     - a grid of fractions; tap the ones that are like fractions.
+     tankFlow     - identify two tank fractions, then combine them with taps.
 
    Sections are ordered, their levels are ordered, and PAGES is all of them
    flattened into the single running order the game follows.
@@ -294,6 +295,22 @@ window.GamePages = (function buildPages() {
     </defs>
   `;
 
+  /* -------------------------------------------------------- page structure --
+     Every page of the game is the same three bands, in the same order, built
+     by the same three functions below. Nothing is duplicated per page type and
+     nothing is faked with padding, so a page cannot quietly grow a header of
+     its own shape or put its button somewhere the last page did not.
+
+       page-header   the progress bar, and nothing else
+       page-body     the board - the only part a page type writes for itself
+       page-footer   Skip section on the left, the way on in the middle
+
+     The two chrome bands are held open whether their contents are showing or
+     not - their heights are the tokens in style.css section 1 - so the board
+     between them starts and ends at the same place on every page, in every
+     state of a page, and nothing shifts when a level is answered.
+     ---------------------------------------------------------------------- */
+
   function progressMarkup(page) {
     return `
       <div class="progress" data-progress aria-label="Level ${page.levelNumber} of ${page.levelCount}">
@@ -305,12 +322,54 @@ window.GamePages = (function buildPages() {
     `;
   }
 
+  function headerMarkup(page) {
+    return `<header class="page-header">${progressMarkup(page)}</header>`;
+  }
+
+  /* Skip is mounted on every page but starts hidden: app.js is the only thing
+     that knows whether a section follows this one, and it unhides the button
+     on arrival. It stands to the left of the way on rather than beside it -
+     one primary action in the middle of the strip, the quiet way past the
+     section off to the side, so the two never read as a pair of choices.
+
+     One way on, and only one. While a page still follows, a finished level
+     hands the child forward; only the last one, with nowhere to go, offers the
+     board over again. Both buttons are the same size - see the action tokens -
+     so which one a level ends at cannot change the depth of the strip. */
+  function footerMarkup(page) {
+    const wayOn = page.isLastPage
+      ? `<button class="replay-button" type="button" data-replay disabled>Play again</button>`
+      : `<button class="lesson-next" type="button" data-lesson-next disabled>
+           <span>Next</span>
+           <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
+         </button>`;
+
+    return `
+      <footer class="page-footer">
+        <button class="skip-button" type="button" data-skip hidden>
+          Skip section <span aria-hidden="true">&raquo;</span>
+        </button>
+        ${wayOn}
+      </footer>
+    `;
+  }
+
+  // What every markup builder below returns: the two bands, and the board the
+  // page type wrote, between them.
+  function pageMarkup(page, body) {
+    return `
+      ${headerMarkup(page)}
+      <div class="page-body">${body}</div>
+      ${footerMarkup(page)}
+    `;
+  }
+
   function sliceQuizMarkup(page) {
     const layout = melonLayout(page);
 
-    return `
-      ${progressMarkup(page)}
-
+    return pageMarkup(
+      page,
+      `
       <div class="picture-card" data-picture-card>
         <span class="spark spark--one" aria-hidden="true">&#10022;</span>
         <span class="spark spark--two" aria-hidden="true">&#10022;</span>
@@ -363,12 +422,8 @@ window.GamePages = (function buildPages() {
           <span class="lesson-fraction-card__bottom" data-lesson-card-bottom>${page.total}</span>
         </div>
       </section>
-
-      <button class="lesson-next" type="button" data-lesson-next disabled>
-        <span data-next-label>${page.isLastPage ? "Finish" : "Next"}</span>
-        <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
-      </button>
-    `;
+    `
+    );
   }
 
   /* ------------------------------------------------------- picture shapes --
@@ -508,11 +563,9 @@ window.GamePages = (function buildPages() {
   function pictureQuizMarkup(page) {
     const [top, bottom] = page.target.split("/");
 
-    return `
-      <header class="game-meta">
-        ${progressMarkup(page)}
-      </header>
-
+    return pageMarkup(
+      page,
+      `
       <div class="prompt-banner" data-prompt-banner>
         <span class="prompt-rays" aria-hidden="true">&#10022;</span>
         <h1 class="prompt-title">
@@ -532,21 +585,8 @@ window.GamePages = (function buildPages() {
         <span class="feedback-panel__icon" data-feedback-icon aria-hidden="true"></span>
         <p data-feedback></p>
       </div>
-
-      <div class="page-actions">
-        ${
-          // One way on, and only one. While a page still follows, a finished
-          // level hands the child forward; only the last one, with nowhere to
-          // go, offers the board over again.
-          page.isLastPage
-            ? `<button class="replay-button" type="button" data-replay disabled>Play again</button>`
-            : `<button class="lesson-next" type="button" data-lesson-next disabled>
-          <span data-next-label>Next</span>
-          <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
-        </button>`
-        }
-      </div>
-    `;
+    `
+    );
   }
 
   /* ------------------------------------------------------ pair quiz cards --
@@ -588,11 +628,9 @@ window.GamePages = (function buildPages() {
   }
 
   function pairQuizMarkup(page) {
-    return `
-      <header class="game-meta">
-        ${progressMarkup(page)}
-      </header>
-
+    return pageMarkup(
+      page,
+      `
       <div class="prompt-banner" data-prompt-banner>
         <span class="prompt-rays" aria-hidden="true">&#10022;</span>
         <h1 class="prompt-title">${page.prompt.text}</h1>
@@ -612,21 +650,424 @@ window.GamePages = (function buildPages() {
         <span class="feedback-panel__icon" data-feedback-icon aria-hidden="true"></span>
         <p data-feedback></p>
       </div>
+    `
+    );
+  }
 
-      <div class="page-actions">
-        ${
-          // One way on, and only one - as everywhere else. While a page still
-          // follows, a finished level hands the child forward; only the last
-          // one, with nowhere to go, offers the board over again.
-          page.isLastPage
-            ? `<button class="replay-button" type="button" data-replay disabled>Play again</button>`
-            : `<button class="lesson-next" type="button" data-lesson-next disabled>
-          <span data-next-label>Next</span>
-          <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
-        </button>`
-        }
+  /* -------------------------------------------------------- tank lab art --
+     Section 4 needs one tank shell that can be reused at three different
+     water levels. The frame is SVG rather than a bitmap so it stays crisp as
+     the board rearranges itself, while the four water bands remain separate
+     DOM nodes for the controller to drain and fill one equal part at a time.
+
+     The tank is the whole of a station: no name plate above it and no state
+     chip beside it. Which tank is being asked about is said by the prompt
+     banner and shown by where the tank is standing - the one in the middle,
+     then the one on the left and the one on the right - so a label on each
+     would only repeat the sentence the child has just read. What a tank does
+     carry is its answer, once the answer is given: the fraction chip on its
+     right rim.
+     ---------------------------------------------------------------------- */
+
+  function compactFractionMarkup(top, bottom, className = "tank-fraction") {
+    return `
+      <span class="${className}" aria-label="${fractionWords(top, bottom)}">
+        <span>${top}</span>
+        <span class="${className}__line" aria-hidden="true"></span>
+        <span>${bottom}</span>
+      </span>
+    `;
+  }
+
+  /* One band per equal part, bottom-most first, each one the same 64 units
+     deep. Band 1 rests on the floor of the glass and every boundary between
+     two bands falls on a rib, so the water level and the equal parts the child
+     is counting can never disagree. */
+  function tankWaterBands(tank) {
+    return Array.from({ length: tank.total }, (unused, offset) => {
+      const band = offset + 1;
+      const y = 232 - offset * 64;
+      const filledClass = band <= tank.filled ? " is-filled" : "";
+      const bubbles = band % 2
+        ? `<circle cx="73" cy="${y + 38}" r="4" /><circle cx="139" cy="${y + 26}" r="3" />`
+        : `<circle cx="103" cy="${y + 34}" r="3.5" /><circle cx="151" cy="${y + 46}" r="2.5" />`;
+
+      return `
+        <g class="tank-water-band tank-water-band--${band}${filledClass}" data-water-band="${band}">
+          <rect class="tank-water-band__body" x="42" y="${y}" width="136" height="64" />
+          <path class="tank-water-band__wave" d="M42 ${y + 5} Q76 ${y - 2} 110 ${y + 5} T178 ${y + 5} V${y + 15} H42Z" />
+          <g class="tank-water-band__bubbles">${bubbles}</g>
+        </g>
+      `;
+    }).join("");
+  }
+
+  function tankMarkup(tank, role) {
+    const titleId = `${tank.id}-tank-title`;
+    const descriptionId = `${tank.id}-tank-description`;
+    const filledWords = tank.filled
+      ? `${numberWord(tank.filled)} of its ${numberWord(tank.total)} equal sections are filled`
+      : `all ${numberWord(tank.total)} equal sections are empty`;
+
+    return `
+      <article
+        class="tank-unit tank-unit--${role} tank-unit--${tank.id}"
+        data-tank-unit="${tank.id}"
+        data-fill="${tank.filled}"
+      >
+        <div class="tank-unit__art">
+          <svg class="tank-visual" viewBox="0 20 220 310" role="img" aria-labelledby="${titleId} ${descriptionId}">
+            <title id="${titleId}">${tank.label}</title>
+            <desc id="${descriptionId}" data-tank-description="${tank.id}">A glass tank divided into ${numberWord(tank.total)} equal sections; ${filledWords}.</desc>
+            <defs>
+              <linearGradient id="${tank.id}-glass" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#dff6ff" stop-opacity=".86" />
+                <stop offset=".16" stop-color="#ffffff" stop-opacity=".46" />
+                <stop offset=".52" stop-color="#9fdcff" stop-opacity=".22" />
+                <stop offset=".82" stop-color="#ffffff" stop-opacity=".62" />
+                <stop offset="1" stop-color="#65b7ed" stop-opacity=".76" />
+              </linearGradient>
+              <linearGradient id="${tank.id}-water" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#24e4f4" />
+                <stop offset=".48" stop-color="#09bff1" />
+                <stop offset="1" stop-color="#087ee9" />
+              </linearGradient>
+              <linearGradient id="${tank.id}-shine" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#fff" stop-opacity=".62" />
+                <stop offset=".22" stop-color="#fff" stop-opacity=".08" />
+                <stop offset=".68" stop-color="#fff" stop-opacity=".02" />
+                <stop offset=".86" stop-color="#fff" stop-opacity=".48" />
+                <stop offset="1" stop-color="#fff" stop-opacity=".1" />
+              </linearGradient>
+              <!-- The water is clipped to the inside of the glass, so the
+                   bottom band takes the curve of the tank's own corners. -->
+              <clipPath id="${tank.id}-water-clip">
+                <rect x="42" y="34" width="136" height="262" rx="22" />
+              </clipPath>
+            </defs>
+
+            <ellipse class="tank-shadow" cx="110" cy="314" rx="70" ry="10" />
+            <rect class="tank-shell" x="37" y="29" width="146" height="273" rx="30" fill="url(#${tank.id}-glass)" />
+
+            <g class="tank-water" clip-path="url(#${tank.id}-water-clip)" fill="url(#${tank.id}-water)">
+              ${tankWaterBands(tank)}
+            </g>
+
+            <rect class="tank-glass-overlay" x="42" y="34" width="136" height="262" rx="22" fill="url(#${tank.id}-shine)" />
+            <!-- The equal parts, and the reason the page works: one rib on
+                 every boundary between two water bands. -->
+            <g class="tank-ribs">
+              <path d="M41 104H179" /><path d="M41 168H179" /><path d="M41 232H179" />
+            </g>
+            <path class="tank-highlight" d="M63 56V276" />
+            <rect class="tank-outline" x="37" y="29" width="146" height="273" rx="30" />
+          </svg>
+        </div>
+
+        ${role === "source" ? `
+          <div class="tank-answer-chip" data-answer-chip="${tank.id}" aria-hidden="true">
+            ${compactFractionMarkup(tank.filled, tank.total, "tank-chip-fraction")}
+          </div>
+        ` : `
+          <div class="tank-collector-reading" data-collector-reading aria-label="The collecting tank is empty">
+            ${compactFractionMarkup(0, tank.total, "tank-chip-fraction")}
+          </div>
+        `}
+      </article>
+    `;
+  }
+
+  /* The answer, and only the answer: two boxes with a rule between them, and
+     the pad the numbers come out of. There is no panel around it, no hint
+     under it, and - since the pad reads the answer the moment both boxes hold
+     a digit - no button at the end of it either. The sentence to answer is in
+     the banner above the board, and what came of answering it is the colour of
+     these two boxes and the fraction chip that appears on the tank.
+
+     The boxes stay real inputs, so a physical keyboard still writes in them
+     and a screen reader still calls them a numerator and a denominator. What
+     they no longer do is summon the device's own keyboard - inputmode="none" -
+     because on this page the keyboard is on the board.
+     ---------------------------------------------------------------------- */
+
+  const KEYPAD_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+
+  function fractionSlotMarkup(part, label) {
+    return `
+      <label class="tank-slot" data-slot="${part}">
+        <span class="sr-only">${label}</span>
+        <input
+          type="text"
+          inputmode="none"
+          autocomplete="off"
+          maxlength="2"
+          pattern="[0-9]*"
+          data-fraction-part="${part}"
+          aria-label="${label}"
+        />
+      </label>
+    `;
+  }
+
+  /* One tile per digit, and they are tiles rather than plain buttons because
+     every one of them can be picked up: pressed, a digit drops into the box
+     that is waiting for it; dragged, it goes to whichever box it is let go
+     over. The eraser is the same tile in the same grid, so taking a number
+     back out is the same gesture as putting one in.
+
+     Drawn as the cards of the sections before it are drawn - ink border, card
+     radius, one bar of shadow - so a number is plainly a thing to be moved,
+     and the pad it sits in is the tank lab's own panel. */
+  function keypadMarkup(tank) {
+    const keys = KEYPAD_DIGITS.map(
+      (digit) => `
+        <button
+          class="tank-key"
+          type="button"
+          data-key-digit="${digit}"
+          aria-label="Write ${digit}"
+        >
+          <span class="tank-key__face">${digit}</span>
+        </button>
+      `,
+    ).join("");
+
+    return `
+      <div
+        class="tank-keypad"
+        data-keypad
+        role="group"
+        aria-label="Number pad for ${tank.label}. Drag a number onto a box, or press it to write it in the highlighted box."
+      >
+        ${keys}
+        <button
+          class="tank-key tank-key--erase"
+          type="button"
+          data-key-erase
+          aria-label="Erase the highlighted box"
+        >
+          <svg class="tank-key__erase" viewBox="0 0 26 20" aria-hidden="true">
+            <path class="tank-key__erase-tag" d="M9.4 1.6H22.6A2.4 2.4 0 0 1 25 4v12a2.4 2.4 0 0 1-2.4 2.4H9.4L1.4 10Z" />
+            <path class="tank-key__erase-cross" d="M13 7.1 18.6 12.9M18.6 7.1 13 12.9" />
+          </svg>
+        </button>
       </div>
     `;
+  }
+
+  function tankEntryMarkup(tank) {
+    return `
+      <form class="tank-entry" data-tank-entry="${tank.id}" novalidate>
+        <div class="tank-entry__row">
+          <div class="tank-fraction-input" role="group" aria-label="Fraction for ${tank.label}">
+            ${fractionSlotMarkup("top", "Numerator, filled sections")}
+            <span class="tank-fraction-input__line" aria-hidden="true"></span>
+            ${fractionSlotMarkup("bottom", "Denominator, all equal sections")}
+          </div>
+          ${keypadMarkup(tank)}
+        </div>
+      </form>
+    `;
+  }
+
+  /* The board is the blue prompt banner sections 2 and 3 open with, and then
+     the scene the three tanks move around inside - a bare scene, not a panel
+     in a frame, so the tanks stand on the sky the way the cards of the sections
+     before them do.
+
+     Nothing on this page is written out in words except the one sentence the
+     banner opens with, which is spoken once and then folded away for good -
+     the steps after it are not written at all. There is no panel of guidance
+     under the board and no card of explanation at the end of it: what a right
+     answer looks like is the fraction chip that appears beside the tank, what a
+     wrong one looks like is the two boxes turning red, and what the experiment
+     came to is the water standing in the collecting tank with its fraction
+     beside it. The running commentary is kept, but only for a screen reader -
+     see the live region at the foot of the board. */
+  /* ------------------------------------------------------------- pipework --
+     One run of pipe per source tank, drawn on a canvas 1000 by 620 that is
+     stretched with `preserveAspectRatio="none"`, so a path written once fits
+     whatever band of the board the pipes have been given.
+
+     Both start at the very top of that canvas and end at the very bottom, and
+     they are drawn on x = 178 and x = 822 - which are the middles of the two
+     source tanks, as fractions of the scene. So wherever CSS puts the top and
+     the bottom edges of the canvas, the run leaves the tanks it belongs to and
+     arrives inside the collecting tank: see the pipework block in style.css
+     section 10, which sets those two edges from the stage the lab is on.
+     ---------------------------------------------------------------------- */
+
+  const PIPE_A = "M178 0V250Q178 310 238 310H412Q462 310 462 372V620";
+  const PIPE_B = "M822 0V250Q822 310 762 310H588Q538 310 538 372V620";
+
+  /* One branch of pipe: the same path stroked five times over, widest first.
+
+     A gradient is no use for shading this. The stroke is a non-scaling one on
+     a canvas that is stretched flat, so a gradient across the path's box runs
+     across the whole band the pipe crosses rather than across the pipe itself,
+     and the horizontal run - which is most of what is seen - comes out one
+     even colour. Concentric strokes do work: dark at the rim, lighter inside
+     it, lighter again down the middle, which is a tube. And the widest of them
+     is the ink line every other thing on this board is drawn with.
+
+     The `d` is written once above and handed to all five, so they cannot drift
+     apart. */
+  function pipeBranchMarkup(id, path) {
+    return `
+      <g class="pipe-branch pipe-branch--${id}" data-pipe="${id}">
+        <path class="pipe-branch__casing" d="${path}" />
+        <path class="pipe-branch__body" d="${path}" />
+        <path class="pipe-branch__sheen" d="${path}" />
+        <path class="pipe-branch__gloss" d="${path}" />
+        <path class="pipe-branch__flow" data-pipe-flow="${id}" d="${path}" />
+      </g>
+    `;
+  }
+
+  /* ------------------------------------------------------------- the taps --
+     A tap is a collar clamped round the pipe, a stem out of it, and a handle
+     across the top of the stem - and the handle is a bar rather than a wheel
+     for one reason: turned a quarter turn, a bar is plainly turned. A wheel
+     with spokes on it looks the same at every angle, and open against shut is
+     the only thing this control has to say.
+
+     Drawn as SVG rather than out of borders and pseudo-elements, so it can
+     carry the same ink outline as the cards and the tanks, and so the collar
+     lands on the middle of the pipe at every size. The gradients are per tap,
+     because two taps in one document cannot share an id.
+     ---------------------------------------------------------------------- */
+
+  function valveMarkup(id) {
+    return `
+      <svg class="tank-valve__art" viewBox="0 0 110 170" aria-hidden="true">
+        <defs>
+          <linearGradient id="valve-pipe-${id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#8ce6ff" />
+            <stop offset=".34" stop-color="#3cc7f5" />
+            <stop offset="1" stop-color="#128cc4" />
+          </linearGradient>
+          <linearGradient id="valve-flange-${id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#9d9dff" />
+            <stop offset=".46" stop-color="#6a6bea" />
+            <stop offset="1" stop-color="#4141c4" />
+          </linearGradient>
+          <linearGradient id="valve-stem-${id}" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#e08c10" />
+            <stop offset=".34" stop-color="#ffd15a" />
+            <stop offset="1" stop-color="#e5900f" />
+          </linearGradient>
+          <linearGradient id="valve-grip-${id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffdd63" />
+            <stop offset=".5" stop-color="#ffab24" />
+            <stop offset="1" stop-color="#ef7d0a" />
+          </linearGradient>
+          <linearGradient id="valve-hub-${id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ff6a5e" />
+            <stop offset=".55" stop-color="#ea2731" />
+            <stop offset="1" stop-color="#c1141f" />
+          </linearGradient>
+        </defs>
+
+        <!-- The part bolted to the pipe, and the part that never moves: two
+             flanges either side of a body a good deal fatter than the run it
+             sits on, which is what makes it read as a fitting rather than a
+             lump. The stem is drawn before the knob, so the petals close over
+             the top of it. -->
+        <g class="tank-valve__body">
+          <rect class="tank-valve__flange" x="11" y="109" width="18" height="46" rx="6" fill="url(#valve-flange-${id})" />
+          <rect class="tank-valve__flange" x="81" y="109" width="18" height="46" rx="6" fill="url(#valve-flange-${id})" />
+          <rect class="tank-valve__housing" x="26" y="101" width="58" height="62" rx="18" fill="url(#valve-pipe-${id})" />
+          <path class="tank-valve__housing-gloss" d="M37 115H73" />
+          <rect class="tank-valve__stem" x="45" y="70" width="20" height="44" rx="7" fill="url(#valve-stem-${id})" />
+        </g>
+
+        <!-- And the part that turns: six petals round a red hub. Six of the
+             same shape come back to the same picture every sixty degrees, so
+             the turn that shows is half of that - see the is-open rule in
+             style.css section 10. -->
+        <g class="tank-valve__wheel">
+          <circle class="tank-valve__petal" cx="55.0" cy="20.0" r="13" fill="url(#valve-grip-${id})" />
+          <circle class="tank-valve__petal" cx="77.5" cy="33.0" r="13" fill="url(#valve-grip-${id})" />
+          <circle class="tank-valve__petal" cx="77.5" cy="59.0" r="13" fill="url(#valve-grip-${id})" />
+          <circle class="tank-valve__petal" cx="55.0" cy="72.0" r="13" fill="url(#valve-grip-${id})" />
+          <circle class="tank-valve__petal" cx="32.5" cy="59.0" r="13" fill="url(#valve-grip-${id})" />
+          <circle class="tank-valve__petal" cx="32.5" cy="33.0" r="13" fill="url(#valve-grip-${id})" />
+          <circle class="tank-valve__disc" cx="55" cy="46" r="26" fill="url(#valve-grip-${id})" />
+          <circle class="tank-valve__hub" cx="55" cy="46" r="13" fill="url(#valve-hub-${id})" />
+          <path class="tank-valve__glint" d="M47 39Q52 35 59 37" />
+        </g>
+      </svg>
+    `;
+  }
+
+  function tankFlowMarkup(page) {
+    const [left, right] = page.sources;
+    const collector = {
+      id: "collector",
+      label: "Collecting tank",
+      filled: 0,
+      total: left.total,
+    };
+
+    return pageMarkup(
+      page,
+      `
+      <div class="prompt-banner" data-prompt-banner>
+        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+        <h1 class="prompt-title">${page.prompt.text}</h1>
+        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+      </div>
+
+      <div class="tank-lab" data-tank-lab data-stage="tank-a">
+        <div class="tank-scene" data-tank-scene>
+          <svg class="pipe-network" viewBox="0 0 1000 620" preserveAspectRatio="none" aria-hidden="true">
+            ${pipeBranchMarkup("a", PIPE_A)}
+            ${pipeBranchMarkup("b", PIPE_B)}
+          </svg>
+
+          <div class="tank-station tank-station--a" data-tank-station="a">
+            ${tankMarkup(left, "source")}
+          </div>
+          <div class="tank-station tank-station--b" data-tank-station="b">
+            ${tankMarkup(right, "source")}
+          </div>
+          <div class="tank-station tank-station--collector" data-tank-station="collector">
+            ${tankMarkup(collector, "collector")}
+          </div>
+
+          <div class="tank-entry-wrap tank-entry-wrap--a">${tankEntryMarkup(left)}</div>
+          <div class="tank-entry-wrap tank-entry-wrap--b">${tankEntryMarkup(right)}</div>
+
+          <!-- A tap and nothing else. The pipe it stands on says which tank
+               it empties, and the banner says which one to turn, so a caption
+               under each would be a third telling of the same thing; the name
+               it needs for a screen reader is on the button itself. -->
+          <button
+            class="tank-valve tank-valve--a"
+            type="button"
+            data-tank-tap="a"
+            title="Open the left tap"
+            aria-label="Open the left tank's tap"
+            disabled
+          >
+            ${valveMarkup("a")}
+          </button>
+          <button
+            class="tank-valve tank-valve--b"
+            type="button"
+            data-tank-tap="b"
+            title="Open the right tap"
+            aria-label="Open the right tank's tap"
+            disabled
+          >
+            ${valveMarkup("b")}
+          </button>
+        </div>
+
+        <p class="sr-only" data-tank-live aria-live="polite" aria-atomic="true"></p>
+      </div>
+    `,
+    );
   }
 
   /* -------------------------------------------------------------- content --
@@ -647,6 +1088,13 @@ window.GamePages = (function buildPages() {
   const TAP_LIKE_PAIRS = {
     text: "Tap on all pairs of like fractions.",
     audio: "assets/audio/Tap on all pairs of like fractions.mp3",
+  };
+
+  /* The opening line of the banner section 4 rewrites as it goes, and the only
+     one of the three steps that has a voice behind it. */
+  const TANK_FRACTION_PROMPT = {
+    text: "What fraction of this tank is filled?",
+    audio: "assets/audio/What fraction of the tank is filled.mp3",
   };
 
   const SECTIONS = [
@@ -930,6 +1378,24 @@ window.GamePages = (function buildPages() {
         },
       ],
     },
+    {
+      id: "section-04",
+      title: "Section 4",
+      name: "Combine fractions with water",
+      levels: [
+        // This guided experiment intentionally uses four-band tanks throughout:
+        // 1/4 from Tank A + 2/4 from Tank B = 3/4 in the collecting tank.
+        {
+          id: "s04-l01",
+          type: "tankFlow",
+          prompt: TANK_FRACTION_PROMPT,
+          sources: [
+            { id: "a", label: "Tank A", filled: 1, total: 4 },
+            { id: "b", label: "Tank B", filled: 2, total: 4 },
+          ],
+        },
+      ],
+    },
   ];
 
   /* Sections flattened into the order the game runs them, each level carrying
@@ -952,6 +1418,7 @@ window.GamePages = (function buildPages() {
     sliceQuiz: sliceQuizMarkup,
     pictureQuiz: pictureQuizMarkup,
     pairQuiz: pairQuizMarkup,
+    tankFlow: tankFlowMarkup,
   };
 
   /* ------------------------------------------------------------------ art --

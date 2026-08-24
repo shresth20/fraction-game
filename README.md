@@ -66,8 +66,8 @@ what the game teaches.
 
 **`app.js` is the only file that knows about state.** It runs the start screen,
 walks the pages in order, and hands each one to a controller — `sliceQuiz`,
-`pictureQuiz` or `pairQuiz` — that wires the page's buttons and cleans up after
-itself.
+`pictureQuiz`, `pairQuiz` or `tankFlow` — that wires the page's buttons and
+cleans up after itself.
 
 **Section 3's banner folds away** once the voice has finished, as section 1's
 does: the sentence has been said and the board is what is left to look at.
@@ -79,19 +79,101 @@ the other following along. It behaves as section 2 does — tap a set of cards,
 the set is judged as one — but it is written out separately everywhere it
 lives: its levels and markup sit beside the other sections' in `pages.js`, its
 controller beside the other controllers in `app.js`, and every rule that draws
-it is scoped to `.screen--pair-quiz` in `style.css` section 9, with its
-viewport rules in `responsive.css` section 8.
+its board is scoped to `.screen--pair-quiz` in `style.css` section 9, with its
+viewport rules in `responsive.css` section 8. The three bands around that board
+are shared with every other page.
 
-**The header and footer strips are one size across the whole game.** Their
-heights are tokens in `style.css` section 1 (`--chrome-header-h`,
-`--chrome-gap`, and a `--chrome-footer-h` measured from the button that stands
-in it), and one set of rules in section 6 reads them, so the progress bar and
-the way-on button sit at the same depth on every page. Both strips are held
-open whether their contents are showing or not, so nothing shifts when a level
-is answered. Section 1 is the one page with no `.game-meta` or `.page-actions`
-element — in landscape its board is a two-column grid, and a header in the flow
-would become a column of it — so it reserves the same two strips with padding
-and places its bar and its button inside them.
+**Section 4 is one continuous three-step water lab.** The child first writes
+`1/4` for the tank in front of them, then `2/4` for the second tank that joins
+it. Both solved tanks stay on the board while an empty collecting tank and two
+pipe branches appear. The left tap must be opened first, followed by the right;
+the source tanks visibly drain while the collector rises to `3/4`. The tanks
+and pipes are inline SVG, so the same art stays sharp and its water bands
+remain independently animated at every screen size.
+
+Both fractions are written with a number pad, and there is no Check button on
+the board. Every tile of the pad can be dragged onto either box or pressed to
+drop into the box that is waiting — the one wearing the blue ring — and the
+answer is read on its own the moment both boxes hold a digit. A wrong pair
+empties the box the mistake is in and leaves it waiting there, so the next
+number goes straight where it is needed. The boxes are still real inputs, so a
+physical keyboard writes in them and Enter reads the pair at once, but they no
+longer summon the device's own keyboard: on this page the keyboard is on the
+board.
+
+Its layout is two pieces. The shared blue prompt banner across the top of the
+board, and the board itself standing on the same sky as every other board
+rather than inside a frame of its own. The banner behaves as section 1's and
+section 3's do — it arrives with the voice, fills a bar in step with the clip
+and folds away once the sentence has been said — except that it does that three
+times over rather than once: the first step is spoken, the two after it are
+rewritten in place, held for about as long as reading one takes and folded away
+the same way. The sentence the experiment ends on is the one that stays.
+
+Beyond that sentence nothing on the board is written down. No name plate over a
+tank, no caption under a tap, and no band of guidance under the board: which
+tank is being asked about is said once in the banner and shown by where the tank
+is standing, a fraction that has been read appears as a chip on the tank it
+belongs to, a fraction that has not turns the two boxes red, the tap that is
+next to turn rocks while the other wears a padlock, and what the experiment came
+to is the water standing in the collecting tank. The running commentary is kept
+for a screen reader alone, in a live region at the foot of the board.
+
+The pipes and the taps are drawn in the same ink-outlined style as everything
+else on the board. A run of pipe is one path stroked five times over, widest
+first — the ink line, then three narrowing lighter strokes that shade it into a
+round cyan tube, then the water. It has to be concentric strokes rather than a
+gradient: the stroke is a non-scaling one on a canvas that is stretched flat, so
+a gradient across the path runs across the whole band the pipe crosses instead
+of across the pipe, and the horizontal run comes out one even colour. What runs
+through it is white, because cyan water inside a cyan pipe cannot be seen.
+
+A tap is a flower handwheel on a gold stem on a cyan housing with two violet
+flanges, all in SVG. Turning it rotates the wheel thirty degrees, not ninety:
+six petals come back to the same picture every sixty, so half of sixty is as
+far from where it started as it can get.
+
+Where the pipes go is the one piece of geometry that cannot be written down in
+advance: the tanks are sized in pixels and placed in percentages, so where their
+bases and rims land moves with the viewport. So each run is drawn from the very
+top of its own canvas to the very bottom, and CSS stretches that canvas over
+exactly the band the pipes have to cross — the base of the source tanks down to
+a little way inside the collecting tank. The taps then hang off the same two
+numbers, which is why their `top` is a `calc()` rather than a figure. Every rule
+that draws the board is scoped to `.screen--tank-flow` in `style.css`
+section 10, with its viewport rules in `responsive.css` section 9.
+
+**Every page is the same three bands.** A header holding the progress bar, the
+board, and a footer holding the way on — in that order, on every page of the
+game, with no exceptions:
+
+```html
+<section class="screen screen--pair-quiz">
+  <header class="page-header">…the progress bar…</header>
+  <div    class="page-body">…the board…</div>
+  <footer class="page-footer">…Skip section, and Next or Play again…</footer>
+</section>
+```
+
+All three are built by `pageMarkup()` in `pages.js`, which every markup builder
+returns; a page type writes the board and nothing else. The two strips are rows
+of the screen grid whose heights are tokens — `--chrome-header-h` and
+`--chrome-footer-h`, measured from the button that stands in it — so they hold
+their depth whether anything is showing in them or not. Nothing shifts when a
+finished level puts the way on into the footer, and the board between them
+starts and ends at the same height on every page. The screen fills the shell
+rather than being centred in it, which is what puts the two strips at the same
+depth on screen and not merely at the same size.
+
+**The footer holds both buttons.** Skip section at the left end, quiet and
+outlined; the way on centred on the strip, and centred whether Skip is beside
+it or not. Which button that is follows from whether a page comes after this
+one — Next while there is somewhere to go, Play again only on the last page of
+the last section. Both are the same size, from the action tokens, so the strip
+cannot change depth with the word on the button. Skip is mounted on every page
+and starts hidden, because only the router knows what follows the page it is
+mounting; `showSkip()` in `app.js` unhides it on arrival, and the click is
+delegated from the shell because the button is rebuilt with every screen.
 
 **`audio.js` and `animations.js` are services.** They own volumes, ramps,
 easings and timer bookkeeping. Neither knows what a level is.
@@ -208,11 +290,13 @@ than a broken one.
   runs on CSS animations and the Web Animations API.
 - `game.config.json` is an empty object, waiting for whatever metadata the game
   ends up needing.
-- Sections 1 and 2 have four levels each; section 3 has one so far. A finished
-  set-of-cards level offers exactly one button, and which one follows from
-  whether a page comes after it: "Next" while there is somewhere to go, and
-  "Play again" only on the last level of the last section — which is now
-  section 3's, so section 2's fourth level hands the child forward instead.
+- Sections 1 through 3 have four levels each; Section 4 is one guided level
+  with three internal steps. A finished level offers exactly one button, and
+  which one follows from whether a page comes after it: "Next" while there is
+  somewhere to go, and "Play again" only on Section 4, the final page. Where
+  that answer changes between two levels of one section, the router takes the
+  full screen change rather than swapping the level in place under a button
+  that is now the wrong one.
 - Two levels of the same section swap in place only where the controller has an
   `update()`. `sliceQuiz` does, so section 1 keeps its board and changes the
   melon; `pictureQuiz` does not, so section 2 changes the whole screen between

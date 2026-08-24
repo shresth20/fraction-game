@@ -7,6 +7,7 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#eaf8ff" />
+    <link rel="icon" href="data:," />
     <title>Fractions</title>
     <!-- Both faces are self-hosted and declared in style.css: Lilita One for
          titles, Nunito for everything that is read. Preloaded because the
@@ -56,7 +57,12 @@
 
     <!-- The shell is the whole static DOM the game needs. One page at a time is
          mounted inside it by app.js, built from the markup in js/pages.js; the
-         two clouds stay put behind whichever page that is. -->
+         two clouds stay put behind whichever page that is.
+
+         Every page is the same three bands - a header holding the progress
+         bar, the board, and a footer holding Skip section and the way on - so
+         all three are built with the page rather than mounted here. See the
+         page structure block in js/pages.js. -->
     <main class="game-shell" data-shell data-screen-root aria-label="Fractions game">
       <div class="sky-decoration sky-decoration--one" aria-hidden="true"></div>
       <div class="sky-decoration sky-decoration--two" aria-hidden="true"></div>
@@ -67,12 +73,6 @@
     <div class="confetti" data-confetti aria-hidden="true"></div>
     <div class="mini-bursts" data-mini-bursts aria-hidden="true"></div>
 
-    <!-- Jumps past the rest of the current section. Mounted here rather than in
-         a page, so it outlives the screen changes it causes. -->
-    <button class="skip-button" type="button" data-skip hidden>
-      Skip section <span aria-hidden="true">&raquo;</span>
-    </button>
-
     <!-- Game audio. The theme loops from the first tap onwards; the answer clips
          are fired by app.js. The narration element is empty on purpose - app.js
          points it at whichever clip the current page asks for. -->
@@ -81,6 +81,7 @@
     <audio data-correct-sound preload="auto" src="assets/audio/correct-answer.ogg"></audio>
     <audio data-wrong-sound preload="auto" src="assets/audio/incorrect-answer.ogg"></audio>
     <audio data-confetti-sound preload="auto" src="assets/audio/confetti-sound.ogg"></audio>
+    <audio data-water-sound preload="auto" src="assets/audio/water-filling.mp3"></audio>
 
     <!-- Load order is the dependency order: pages (content), then the two
          services it feeds, then the orchestrator that drives all of them. -->

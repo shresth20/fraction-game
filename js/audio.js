@@ -24,6 +24,7 @@ window.GameAudio = (function buildAudio() {
   const correctSound = document.querySelector("[data-correct-sound]");
   const wrongSound = document.querySelector("[data-wrong-sound]");
   const confettiSound = document.querySelector("[data-confetti-sound]");
+  const waterSound = document.querySelector("[data-water-sound]");
 
   // The theme is meant to sit under everything, not alongside it - hence a
   // level this low. It drops further still while a prompt is being read out,
@@ -31,7 +32,7 @@ window.GameAudio = (function buildAudio() {
   const THEME_VOLUME = 0.085;
   const THEME_VOLUME_DUCKED = 0.026;
 
-  const effects = [correctSound, wrongSound, confettiSound].filter(Boolean);
+  const effects = [correctSound, wrongSound, confettiSound, waterSound].filter(Boolean);
   const activeOscillators = new Set();
   const audioFades = new Map();
   let audioContext;
@@ -139,25 +140,67 @@ window.GameAudio = (function buildAudio() {
     });
   }
 
-  /* ---------------------------------------------------------------- theme -- */
+  /* ---------------------------------------------------------------- theme --
+     The theme belongs to the tab it is playing in: a hidden tab has nobody
+     listening, and music coming out of one the child cannot see is a nuisance
+     to whoever is nearby. So it follows the tab in and out, paused rather than
+     muted, and picks the loop up where it left off.
+     ---------------------------------------------------------------------- */
+
+  let themeStarted = false;
+  let themeDucked = false;
+
+  function themeVolume() {
+    return themeDucked ? THEME_VOLUME_DUCKED : THEME_VOLUME;
+  }
+
+  function playTheme(fadeDuration) {
+    themeMusic.volume = 0;
+    const attempt = themeMusic.play();
+    if (attempt) attempt.catch(() => {});
+    fadeAudio(themeMusic, themeVolume(), fadeDuration);
+  }
 
   // Only ever called from the tap that dismisses the start screen, so the
   // browser counts it as user intent and lets the loop through.
   function startTheme() {
     if (!themeMusic) return;
-    themeMusic.volume = 0;
-    const attempt = themeMusic.play();
-    if (attempt) attempt.catch(() => {});
+    themeStarted = true;
+    // A tab that is already hidden gets its music when it comes back.
+    if (document.hidden) return;
     // Fading up over a second and a half means the music arrives with the
     // board instead of announcing itself.
-    fadeAudio(themeMusic, THEME_VOLUME, 1500);
+    playTheme(1500);
   }
 
   function duckTheme(ducked) {
     if (!themeMusic) return;
+    themeDucked = ducked;
+    // While hidden there is no volume worth ramping; the level is applied by
+    // the fade-in when the tab returns.
+    if (document.hidden) return;
     // Quick to get out of the voice's way, slow to come back.
-    fadeAudio(themeMusic, ducked ? THEME_VOLUME_DUCKED : THEME_VOLUME, ducked ? 300 : 950);
+    fadeAudio(themeMusic, themeVolume(), ducked ? 300 : 950);
   }
+
+  function syncThemeToTab() {
+    if (!themeMusic || !themeStarted) return;
+
+    if (document.hidden) {
+      // requestAnimationFrame is frozen in a hidden tab, so a fade out would
+      // never finish running - the pause has to be immediate.
+      const running = audioFades.get(themeMusic);
+      if (running) window.cancelAnimationFrame(running);
+      audioFades.delete(themeMusic);
+      themeMusic.pause();
+      return;
+    }
+
+    // Shorter than the opening fade: this is a return, not an arrival.
+    playTheme(600);
+  }
+
+  document.addEventListener("visibilitychange", syncThemeToTab);
 
   /* --------------------------------------------------------------- prompt --
      app.js drives the narration element directly - it needs the playing /
@@ -215,6 +258,18 @@ window.GameAudio = (function buildAudio() {
     playClip(confettiSound, volume);
   }
 
+  // The tank lab starts and stops this explicitly so the running-water sound
+  // follows the animated pipe rather than playing for the length of the file.
+  function startWater(volume = 0.38) {
+    playClip(waterSound, volume);
+  }
+
+  function stopWater() {
+    if (!waterSound) return;
+    waterSound.pause();
+    rewind(waterSound);
+  }
+
   // The one gesture that unlocks every audio path.
   function prime() {
     getAudioContext();
@@ -233,5 +288,7 @@ window.GameAudio = (function buildAudio() {
     correct,
     wrong,
     celebrate,
+    startWater,
+    stopWater,
   };
 })();
