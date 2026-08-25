@@ -463,3 +463,27 @@
     transform: none;
   }
 }
+
+/* ================================================ the jar waiting its turn =
+   Section 4's combining step asks the child to tap a jar, and this is how it
+   asks: the jar that is next breathes in and out where it stands. Paired with
+   the gold glow on .tank-station.is-inviting in style.css section 10.
+   ======================================================================== */
+
+@keyframes jar-invite {
+  0%, 100% { transform: translate(-50%, -50%) scale(calc(var(--tank-scale) * 1)); }
+  50% { transform: translate(-50%, -50%) scale(calc(var(--tank-scale) * 1.07)); }
+}
+
+/* The juice leaving a tipped jar: the stream grows down out of the mouth and
+   then stands there for as long as the jar is emptying. */
+@keyframes jar-stream {
+  from { opacity: 0; transform: translateX(-50%) scaleY(0.15); }
+  to { opacity: 1; transform: translateX(-50%) scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen--tank-flow .tank-station.is-inviting {
+    animation: none;
+  }
+}

@@ -182,10 +182,17 @@
   display: grid;
   justify-items: center;
   gap: 2.4cqw;
+  /* The display face, as everywhere else in this game a number is drawn rather
+     than read: the card is a picture of a fraction, and Lilita One is the hand
+     the pictures are lettered in. Without this the numerals fell back to the
+     body's reading face and the card was the one piece of art in the park set
+     in text type. One weight, already heavy, so it asks for 400 rather than
+     letting the browser fake a bold out of it. */
+  font-family: var(--font-display, "Lilita One", "Trebuchet MS", sans-serif);
   line-height: 0.92;
   /* Numerals only, so a font's lining figures cannot make one digit taller. */
   font-variant-numeric: tabular-nums;
-  font-weight: 900;
+  font-weight: 400;
 }
 
 .fraction-card .numerator,

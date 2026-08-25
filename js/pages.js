@@ -272,16 +272,23 @@ window.GamePages = (function buildPages() {
         const isCorrect = option.endsWith("*");
         const value = isCorrect ? option.slice(0, -1) : option;
         const [top, bottom] = value.split("/");
-        return `
-          <button class="answer answer--${ACCENT_COLORS[index]}" type="button" style="--i: ${index}" data-value="${value}"${isCorrect ? ' data-correct="true"' : ""}>
-            <span class="sr-only">${fractionWords(Number(top), Number(bottom))}</span>
-            <span class="fraction" aria-hidden="true">
-              <span class="fraction__top">${top}</span>
-              <span class="fraction__bottom">${bottom}</span>
-            </span>
-            <span class="answer__icon" aria-hidden="true"></span>
-          </button>
-        `;
+        /* The card itself is the shared component - see css/fraction-card.css,
+           and the bamboo skin section 1 gives it in style.css section 7. What
+           this adds is only what makes it an answer in this game: the value it
+           stands for, whether it is the right one, and its place in the deal-in
+           order. Building it by hand here is what used to leave the four
+           options as bare buttons the stylesheet had nothing to paint. */
+        return FractionCard.html({
+          numerator: top,
+          denominator: bottom,
+          className: "answer",
+          label: fractionWords(Number(top), Number(bottom)),
+          attrs: {
+            style: `--i: ${index}`,
+            "data-value": value,
+            ...(isCorrect ? { "data-correct": "true" } : {}),
+          },
+        });
       })
       .join("");
   }
@@ -721,17 +728,19 @@ window.GamePages = (function buildPages() {
      ---------------------------------------------------------------------- */
 
   /* The juice column, in its own coordinates: the transparent cavity inside
-     JAR.png and nothing else. Measured off that file (1024 x 1536) - the safe
-     interior runs x 205..819 and y 240..1400 - so the SVG below is 614 x 1160
-     and the stylesheet lays it behind the glass walls and rim.
+     juice-jar.png and nothing else. Measured off that file (1024 x 1536) - its
+     straight inner walls run x 160..862 and the glass is full width from y 288
+     down to y 1384, where the base begins to curve in - so the safe interior
+     is x 162..860, y 300..1395 and the SVG below is 698 x 1095.
 
        .tank-unit__art   the whole jar, 1024 x 1536
-       .tank-visual      the juice, 614 x 1160, placed inside the jar
+       .tank-visual      the juice, 698 x 1095, placed inside the jar
 
      Everything the child counts is drawn in here, which is what keeps the juice
-     and the equal parts it is divided into from ever disagreeing. */
-  const TANK_COLUMN_W = 614;
-  const TANK_COLUMN_H = 1160;
+     and the equal parts it is divided into from ever disagreeing - and what
+     keeps the juice inside the glass rather than through the side of it. */
+  const TANK_COLUMN_W = 698;
+  const TANK_COLUMN_H = 1095;
 
   /* One band per equal part, bottom-most first. Band 1 rests on the floor of
      the glass and every boundary between two bands falls on a division line. */
@@ -875,26 +884,6 @@ window.GamePages = (function buildPages() {
 
   const KEYPAD_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
-  const KEY_SPRITES = {
-    1: [702, 41, 180, 181],
-    2: [895, 41, 178, 180],
-    3: [1086, 41, 179, 181],
-    4: [702, 232, 180, 180],
-    5: [895, 232, 178, 180],
-    6: [1086, 232, 179, 180],
-    7: [702, 423, 180, 180],
-    8: [895, 423, 178, 180],
-    9: [1086, 423, 179, 180],
-    0: [895, 614, 178, 176],
-    erase: [1287, 137, 232, 230],
-    confirm: [1287, 393, 232, 228],
-  };
-
-  function spriteVars(name) {
-    const [x, y, width, height] = KEY_SPRITES[name];
-    return `--sx:${x}; --sy:${y}; --sw:${width}; --sh:${height}`;
-  }
-
   function fractionSlotMarkup(part, label) {
     return `
       <label class="tank-slot" data-slot="${part}">
@@ -932,10 +921,9 @@ window.GamePages = (function buildPages() {
         <button
           class="tank-key tank-key--digit"
           type="button"
-          style="${spriteVars(digit)}"
           data-key-digit="${digit}"
           aria-label="Write ${digit}"
-        ></button>
+        >${digit}</button>
       `,
     ).join("");
 
@@ -959,10 +947,9 @@ window.GamePages = (function buildPages() {
         <button
           class="tank-key tank-key--erase"
           type="button"
-          style="${spriteVars("erase")}"
           data-key-erase
           aria-label="Erase the highlighted box"
-        ></button>
+        ><span aria-hidden="true">&#9003;</span></button>
         <!-- The answer is no longer read the moment both boxes are full: the
              child writes the fraction and then says it is finished, and this is
              what they say it with. It runs the width of the pad, so it is the
@@ -970,10 +957,9 @@ window.GamePages = (function buildPages() {
         <button
           class="tank-key tank-key--enter tank-key--confirm"
           type="button"
-          style="${spriteVars("confirm")}"
           data-key-enter
           aria-label="Enter the fraction"
-        ></button>
+        >Enter</button>
       </div>
     `;
   }

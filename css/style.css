@@ -114,10 +114,17 @@
      depth whether anything is showing in them or not. Nothing shifts when a
      finished level puts the way on into the footer, and no page has to
      reserve the bands for itself. */
+  /* The instruction panel itself - see .prompt-banner in section 6, which is
+     the one place this is spent. Stated here because the row it stands in and
+     the room left for the board below are both measured off it. */
+  --panel-h: clamp(92px, 12svh, 122px);
+
   /* The depth the instruction panel's row holds, whether the panel is in it or
      has folded away. Every page's panel is sized inside this, so one value here
-     keeps all four boards sitting at the same height. */
-  --prompt-h: clamp(56px, 10svh, 100px);
+     keeps all four boards sitting at the same height. A page whose panel folds
+     into something taller - section 2's hanging target - restates this on its
+     own screen, and everything measured off it follows. */
+  --prompt-row-h: calc(var(--panel-h) + var(--chrome-gap) * 2);
 
   --chrome-header-h: clamp(20px, 2.8svh, 28px);
   /* The breathing space between a band and the board, above and below alike -
@@ -145,6 +152,24 @@
      gets. */
   --chrome-footer-pad: clamp(4px, 0.9svh, 10px);
   --chrome-footer-h: calc(var(--action-h) + 2 * var(--chrome-footer-pad));
+
+  /* What is left for the board once the shell padding and the three chrome
+     rows above have taken their share - the four rows of the screen grid in
+     section 5, less the row the board itself is.
+
+     A board that sizes its cards off the raw viewport is sizing them off room
+     it does not have: two rows of 40svh cards want 50svh and more, while this
+     is nearer 45svh. That is the whole of why section 2's and section 3's
+     grids used to grow the page until the footer - and the Next button
+     standing in it - hung below the bottom of the screen. Boards cap their
+     card size against this instead.
+
+     `--prompt-row-h` is read from the element using it, so a page that
+     restates it gets a board height to match without restating this too. */
+  --board-row-h: calc(
+    100svh - 2 * var(--shell-pad-y) - var(--chrome-header-h) -
+      var(--prompt-row-h) - var(--chrome-footer-h) - 3 * var(--chrome-gap)
+  );
 }
 
 /* =============================================================== 2. reset = */
@@ -757,7 +782,7 @@ button {
      whole board up by half the panel's height the moment the child stops
      reading. Reserving the space keeps the board where it was put: centred, and
      still centred a second later. */
-  min-height: calc(var(--prompt-h) + var(--chrome-gap) * 2);
+  min-height: var(--prompt-row-h);
   padding: var(--chrome-gap) 0;
 }
 
@@ -771,7 +796,7 @@ button {
      design; a shared width and height stop later sections changing the panel
      when their wording is longer or shorter. */
   width: min(820px, 100%);
-  height: clamp(92px, 12svh, 122px);
+  height: var(--panel-h);
   max-width: 100%;
   min-height: 0;
   margin: 0 auto;
@@ -1264,18 +1289,33 @@ button {
    z-index -1 puts it under everything the board draws. `.page-body` isolates,
    so it cannot slip behind the page itself and out of sight.
    ---------------------------------------------------------------------- */
-:is(.screen--slice-quiz, .screen--tank-flow) .page-body::before {
+:is(.screen--slice-quiz, .screen--tank-flow, .screen--tank-equation) .page-body::before {
   --cloth-square: clamp(16px, 2.2vw, 32px);
+
+  /* How much grass is kept between the hem and the edge of the window. The
+     cloth is laid on the park, so it has to have the park round it. */
+  --cloth-margin: clamp(10px, 1.6vw, 28px);
+  /* How far past the board the cloth would like to reach. The hanging board
+     and the outside answer cards use the full width of the layout, so a cloth
+     inset to the board made their frames appear to hang over its hem. */
+  --cloth-outset-x: clamp(18px, 3vw, 48px);
 
   position: absolute;
   z-index: -1;
-  /* Reach beyond the board content on every side. The hanging card and the
-     outside answer cards use the full width of the layout, so an inset cloth
-     made their frames appear to hang over its hem. These capped negative
-     insets keep every card on the cloth while still leaving plenty of grass
-     around it at both laptop and desktop sizes. */
   inset-block: clamp(-38px, -4svh, -18px);
-  inset-inline: clamp(-48px, -3vw, -18px);
+  /* ...but never further than the shell's own margin less the grass we are
+     keeping. On a window narrow enough that the board is already the full
+     width of the shell, the wanted outset is wider than the room outside it,
+     and the cloth ran off both edges of the screen with no park left at its
+     sides. Taking the smaller of the two means the hem lands in the same place
+     relative to the window on a wide screen and a narrow one alike. */
+  inset-inline: calc(
+    -1 *
+      min(
+        var(--cloth-outset-x),
+        max(0px, var(--shell-pad-x) - var(--cloth-margin))
+      )
+  );
   border-radius: clamp(20px, 2.6vw, 40px);
   background-image:
     repeating-linear-gradient(
@@ -1545,6 +1585,82 @@ button {
   display: none;
 }
 
+/* ----------------------------------------------------- the answer's mark --
+   How an answered card says what it is. The component's own verdicts are a
+   flash and a shake - they happen and they are gone - and a card that is
+   already wearing painted-on bamboo has no border to turn green or red either.
+   So the verdict is stamped: the same badge sections 2 and 3 mark their cards
+   with, in the same corner, in the same two colours, and it stays there.
+
+   Drawn as `::after` rather than as an element, because the card comes from
+   the shared component and the component has no badge of its own - see
+   js/fraction-card.js. Sized in cqw, which is what the component measures
+   everything in, so the mark grows with the card.
+   ---------------------------------------------------------------------- */
+.screen--slice-quiz .answer::after {
+  position: absolute;
+  z-index: 2;
+  top: -6cqw;
+  right: -6cqw;
+  display: grid;
+  width: 34cqw;
+  height: 34cqw;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-family: var(--font-text);
+  font-size: 24cqw;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity 0.2s ease,
+    transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+  content: "";
+  pointer-events: none;
+}
+
+.screen--slice-quiz .answer.is-correct::after {
+  background: var(--green);
+  box-shadow:
+    inset 0 0 0 2.5cqw #fff,
+    0 0 0 1cqw rgba(13, 92, 48, 0.35);
+  opacity: 1;
+  transform: scale(1);
+  content: "\2713";
+}
+
+.screen--slice-quiz .answer.is-wrong::after {
+  background: var(--red);
+  box-shadow:
+    inset 0 0 0 2.5cqw #fff,
+    0 0 0 1cqw rgba(126, 22, 32, 0.35);
+  opacity: 1;
+  transform: scale(1);
+  content: "\00d7";
+}
+
+/* And the card itself, held in the verdict's colour rather than flashing it.
+   The frame is a picture, so the ring is thrown round the outside of it. */
+.screen--slice-quiz .answer.is-correct {
+  filter:
+    drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(38, 195, 106, 0.95))
+    drop-shadow(0 0 clamp(18px, 2.6vw, 34px) rgba(38, 195, 106, 0.55));
+}
+
+.screen--slice-quiz .answer.is-wrong {
+  filter:
+    drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(250, 101, 112, 0.95))
+    drop-shadow(0 0 clamp(18px, 2.6vw, 34px) rgba(237, 82, 96, 0.55));
+}
+
+/* A dimmed card is one of the three that were not picked; it must not keep a
+   glow of its own competing with the one that was. */
+.screen--slice-quiz .answer.is-dimmed {
+  filter: none;
+}
+
 /* No frame to light up, so reaching for a card glows the picture instead. */
 .screen--slice-quiz .answer:hover:not(:disabled) .fraction-card__frame,
 .screen--slice-quiz .answer:focus-visible:not(:disabled) .fraction-card__frame {
@@ -1745,13 +1861,7 @@ button {
   /* A shelf with a real edge, not a wash: the pieces are being counted onto it,
      so it has to look like somewhere they can be put. Cut from the board's own
      paper, pressed into it rather than laid on top. */
-  border: clamp(2px, 0.26vw, 3px) solid rgba(154, 111, 48, 0.34);
-  border-radius: clamp(14px, 1.6vw, 22px);
-  background: linear-gradient(180deg, #fff8e6 0%, #f0dfb8 100%);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.85),
-    inset 0 -3px 0 rgba(133, 92, 37, 0.16),
-    0 2px 5px rgba(96, 62, 20, 0.12);
+
 }
 
 .screen--slice-quiz .lesson-slice {
@@ -1900,6 +2010,32 @@ button {
 .screen--picture-quiz {
   --target-board-w: clamp(150px, 17.5vw, 216px);
   --target-board-h: clamp(153px, 17.81vw, 220px);
+  /* How far the hoop is hung above its row - see .prompt-banner.is-spoken
+     below, which spends exactly this. Named here because the row underneath it
+     only has to reserve the part of the hoop that actually hangs INTO it. */
+  --target-hoop-lift: clamp(-88px, -5vw, -60px);
+  /* This page's panel does not fold away, it folds into the hanging target, so
+     the row it stands in is restated here. What it reserves is the hoop less
+     the part of it that hangs above the row, or the shared capsule, whichever
+     is taller - never both stacked.
+
+     Reserving the hoop's whole height regardless of the lift is what used to
+     spend around a fifth of the screen on a strip of empty sky and leave the
+     picture cards two sizes smaller than the board could carry. */
+  --prompt-row-h: max(
+    calc(var(--panel-h) + var(--chrome-gap) * 2),
+    calc(
+      var(--target-board-h) + var(--target-hoop-lift) + var(--chrome-gap) * 2
+    )
+  );
+  /* Restated, not inherited. A custom property is substituted where it is
+     declared, so the --board-row-h that :root hands down already has :root's
+     prompt row baked into it - overriding --prompt-row-h here would otherwise
+     change nothing about the room this page's grid thinks it has. */
+  --board-row-h: calc(
+    100svh - 2 * var(--shell-pad-y) - var(--chrome-header-h) -
+      var(--prompt-row-h) - var(--chrome-footer-h) - 3 * var(--chrome-gap)
+  );
   width: min(1080px, 100%);
 }
 
@@ -1907,7 +2043,7 @@ button {
    than the shared prompt capsule. Reserve its full height here so the picture
    options always begin below the hoop instead of sliding underneath it. */
 .screen--picture-quiz .page-prompt {
-  min-height: calc(var(--target-board-h) + var(--chrome-gap) * 2);
+  min-height: var(--prompt-row-h);
 }
 
 /* Section 2's prompt behaves as section 1's does: it waits off-screen, arrives
@@ -1969,10 +2105,11 @@ button {
      anyway. `left: 0; right: 0` with auto margins centres it without spending
      the transform, which the drop animation needs. */
   position: absolute;
-  /* Lift the hoop into the hanging space. Its full height is still reserved by
-     `.page-prompt`, so this creates more clearance above the option cards
-     without pulling the options upward. */
-  top: clamp(-88px, -5vw, -60px);
+  /* Lift the hoop into the hanging space above the board. The row below only
+     reserves what is left hanging into it - see --target-hoop-lift on the
+     screen - so the clearance this buys goes to the cards rather than being
+     spent twice. */
+  top: var(--target-hoop-lift);
   right: 0;
   left: 0;
   width: var(--target-board-w);
@@ -2134,13 +2271,29 @@ button {
      between them fill it, so the four frames cover the board instead of sitting
      as a small block in the middle of it. A row is a card's width over 1.588,
      so 40svh across is close to 25svh down. */
-  --card-size: clamp(190px, min(43vw, 40svh), 430px);
+  /* The gap is named because the fit below has to take it off the height
+     before it can share what is left between the two rows. */
+  --grid-row-gap: clamp(22px, 3.7svh, 36px);
+  /* The widest a column may be and still leave two card rows plus the gap
+     between them inside the board. 1467/924 is the frame's own ratio - see the
+     card below - so this turns the height the board has into a width.
+
+     Without it the card was sized from the raw viewport (40svh across, which
+     is 50svh down for two rows) while the board only ever gets what the header,
+     the prompt row and the footer leave behind - so the grid asked for more
+     height than existed and the page grew until Next was off the screen. */
+  --card-fit: calc((var(--board-row-h) - var(--grid-row-gap)) * 1467 / 924 / 2);
+  /* The fit is the term that governs on a laptop, which is the point: the
+     cards take the whole of the board rather than a guess at it. The svh term
+     is only there for a screen tall enough that two rows would otherwise grow
+     past what the pictures are worth. */
+  --card-size: clamp(150px, min(43vw, 52svh, var(--card-fit)), 470px);
   display: grid;
   grid-template-columns: repeat(2, var(--card-size));
   justify-content: center;
   /* Row gap clears the 12px accent bar plus the 18px shadow drop; column gap
      clears the 12px shadow offset, with white left over on both. */
-  gap: clamp(22px, 3.7svh, 36px) clamp(24px, 2.9vw, 36px);
+  gap: var(--grid-row-gap) clamp(24px, 2.9vw, 36px);
   /* Scaled from the top edge, so the held-back row hangs off the banner the
      way the slice quiz's answer row does. */
   transform-origin: 50% 0;
@@ -2297,13 +2450,27 @@ button {
    the card is seen to be answered before it dims. */
 .screen--picture-quiz .object-card.is-correct {
   --accent: #26c36a;
-  opacity: 0.3;
+  /* Stepped back, not faded out. At 0.3 the card and the tick on it went so
+     pale against the grass that a child could not tell a found picture from a
+     picture that had gone away - and the tick is inside the card's opacity, so
+     the mark faded with it. This is enough to read as out of play while the
+     green and the tick are still plainly green and a tick. */
+  opacity: 0.62;
   cursor: default;
+  /* The same green rim section 3 gives a found card, so the two boards that
+     ask a child to pick from a set answer them the same way. */
+  outline: clamp(4px, 0.5vw, 7px) solid #26c36a;
+  outline-offset: clamp(-2px, -0.2vw, -1px);
+  border-radius: clamp(14px, 1.6vw, 22px);
+  filter: drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(38, 195, 106, 0.85));
   animation: correct-pop 0.62s ease;
 }
 
 .screen--picture-quiz .object-card.is-correct .object-card__status {
   background: var(--green);
+  box-shadow:
+    inset 0 0 0 clamp(3px, 0.32vw, 4px) #fff,
+    0 2px 6px rgba(13, 92, 48, 0.4);
   opacity: 1;
   transform: scale(1);
 }
@@ -2314,12 +2481,18 @@ button {
 
 .screen--picture-quiz .object-card.is-wrong {
   --accent: #fa6570;
+  outline: clamp(4px, 0.5vw, 7px) solid #fa6570;
+  outline-offset: clamp(-2px, -0.2vw, -1px);
+  border-radius: clamp(14px, 1.6vw, 22px);
   filter: drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(250, 101, 112, 0.9));
   animation: card-shake 0.5s ease;
 }
 
 .screen--picture-quiz .object-card.is-wrong .object-card__status {
   background: var(--red);
+  box-shadow:
+    inset 0 0 0 clamp(3px, 0.32vw, 4px) #fff,
+    0 2px 6px rgba(126, 22, 32, 0.4);
   opacity: 1;
   transform: scale(1);
 }
@@ -2395,8 +2568,29 @@ button {
   animation: scrim-in 0.26s ease both;
 }
 
+/* The pop-up is inside the board, and the board isolates - see .page-body in
+   section 6 - so the 40 above is only 40 among the board's own pieces. Against
+   the rest of the screen the board still counts as its parent's z-index, which
+   is under the prompt row's 2: the hanging target sat over the panel, ropes,
+   leaves and all, right across the sentence the pop-up is trying to say.
+
+   Raised while the pop-up is up, and only then, so nothing about the rest of
+   the page's layering changes. */
+.screen--picture-quiz.is-explaining .page-body {
+  z-index: 3;
+}
+
 /* Overflow, not clipping: a short screen scrolls the card rather than cutting
    the fraction off the bottom of it. */
+/* The pop-up is a board, like every other surface this game explains itself
+   on: the wooden frame and the sheet of cream paper section 1 counts its melon
+   pieces onto, and section 2's own picture frames are cut from. It used to be
+   a white dialog with an ink rim - the one panel in the game that looked like
+   it came from somewhere else, dropped over a park made of wood and paper.
+
+   Built from the board tokens in section 1, so a recolour of the game's timber
+   carries here without this block being touched: frame, the lighter lip the
+   board art has inside its frame, then paper. */
 .screen--picture-quiz .picture-lesson__panel {
   display: flex;
   width: min(920px, 100%);
@@ -2406,12 +2600,15 @@ button {
   gap: clamp(12px, 2.2svh, 26px);
   overflow: auto;
   padding: clamp(20px, 3vw, 40px) clamp(20px, 3.2vw, 44px);
-  border: clamp(4px, 0.5vw, 6px) solid var(--ink);
+  border: clamp(7px, 1.1vw, 15px) solid var(--board-wood);
   border-radius: clamp(24px, 2.6vw, 34px);
-  background: linear-gradient(165deg, #ffffff 0%, #f2faff 100%);
+  background: linear-gradient(180deg, var(--board-paper) 0%, var(--board-paper-deep) 100%);
   box-shadow:
-    0 clamp(10px, 1.2vw, 15px) 0 var(--shadow),
-    0 26px 60px rgba(12, 60, 88, 0.32);
+    /* the grain and the shading that make the frame a piece of wood */
+    inset 0 0 0 clamp(2px, 0.28vw, 4px) rgba(255, 226, 172, 0.65),
+    0 0 0 clamp(2px, 0.3vw, 4px) var(--board-edge),
+    0 clamp(10px, 1.2vw, 16px) clamp(18px, 2.2vw, 30px) rgba(72, 42, 12, 0.34),
+    0 26px 60px rgba(12, 60, 88, 0.26);
 }
 
 .screen--picture-quiz.is-explaining .picture-lesson__panel {
@@ -2423,12 +2620,16 @@ button {
    the banner behind. */
 .screen--picture-quiz .picture-lesson__title {
   margin: 0;
-  color: #153b50;
+  /* The ink the game writes on paper with - the same brown the fraction cards
+     and the counting board are lettered in, rather than the blue-grey a white
+     dialog wanted. */
+  color: #8b4306;
   font-family: var(--font-display);
   font-size: clamp(21px, min(2.4vw, 4.2svh), 36px);
   font-weight: 400;
   line-height: 1.1;
   text-align: center;
+  text-shadow: 0 2px 0 rgba(255, 248, 228, 0.85);
 }
 
 /* Three things in the order they are read: the picture, the pieces it is made
@@ -2506,25 +2707,27 @@ button {
   );
 }
 
+/* The dashes are the cut marks on the board's paper, so they are the board's
+   own brown rather than the pale blue they were on white. */
 .screen--picture-quiz .lesson-divider {
   width: 86%;
   height: 3px;
   margin: clamp(5px, 0.9svh, 10px) auto;
   border-radius: 99px;
-  background: repeating-linear-gradient(90deg, #baddea 0 14px, transparent 14px 22px);
+  background: repeating-linear-gradient(90deg, rgba(160, 95, 28, 0.55) 0 14px, transparent 14px 22px);
 }
 
-/* The fraction section 1 ends its lesson on, written rather than carded. On a
-   board it needs a card to stand on; on the pop-up's own white it does not,
-   and without one it is the same bare glyph the banner leaves behind when it
-   dissolves - so the answer and the question are written the same way. */
+/* The fraction section 1 ends its lesson on, written rather than carded: it is
+   the same bare glyph the banner leaves hanging in its hoop, so the answer and
+   the question are written the same way. Inked in the board's brown now that
+   it is standing on the board's paper. */
 .screen--picture-quiz .lesson-fraction-card {
   display: grid;
   width: clamp(78px, 7.8vw, 120px);
   flex: 0 0 auto;
   grid-template-rows: auto auto auto;
   place-items: center;
-  color: var(--ink);
+  color: #8b4306;
 }
 
 .screen--picture-quiz .lesson-fraction-card__top,
@@ -2813,13 +3016,21 @@ button {
      The vw term is what stops two cards this tall from running past the edge
      on a narrow window, and the 440px ceiling does the same once the screen
      itself has stopped growing at 1080px. */
-  --card-size: clamp(170px, min(44vw, 46svh), 520px);
+  /* Named, because the fit below has to take it off the height before it can
+     share what is left between the two rows. */
+  --grid-row-gap: clamp(22px, 3.7svh, 36px);
+  /* The widest a column may be and still leave two card rows plus the gap
+     between them inside the board - the same cap section 2's grid carries, and
+     for the same reason. 1467/924 is the card's own ratio. The 46svh above is
+     what the board would like; this is what it can have. */
+  --card-fit: calc((var(--board-row-h) - var(--grid-row-gap)) * 1467 / 924 / 2);
+  --card-size: clamp(150px, min(44vw, 46svh, var(--card-fit)), 520px);
   display: grid;
   grid-template-columns: repeat(2, var(--card-size));
   justify-content: center;
   /* Section 2's row gap exactly - the height match above is stated in terms of
      it, so the two boards have to space their rows the same way. */
-  gap: clamp(22px, 3.7svh, 36px) clamp(22px, 2.8vw, 34px);
+  gap: var(--grid-row-gap) clamp(22px, 2.8vw, 34px);
   /* Scaled from the top edge, so the held-back board hangs off the banner the
      way section 2's picture row does. */
   transform-origin: 50% 0;
@@ -2837,7 +3048,7 @@ button {
    down to fit three of them across - which two rows of leaves the page a
    little shorter than the four-card levels, never taller. */
 .screen--pair-quiz .pair-grid--six {
-  --card-size: clamp(150px, min(30vw, 38svh), 400px);
+  --card-size: clamp(130px, min(30vw, 38svh, var(--card-fit)), 400px);
   grid-template-columns: repeat(3, var(--card-size));
 }
 
@@ -2961,8 +3172,34 @@ button {
    reads as a sticker on a rock, not as part of it. So there is no badge; the
    card's own state is the marking. It stays in the markup for the screen
    reader, and is taken out of sight here. */
+/* The mark in the corner of a card, and the only thing on this board that
+   says what has happened to one: a blue ring while it is picked, a green tick
+   once its pair is found, a red cross when the two do not match.
+
+   It was `display: none`, which left the board saying nothing at all - the
+   card art is a wooden frame either way, and against it a glow and a wobble
+   are not enough to tell picked from right from wrong. */
 .screen--pair-quiz .pair-card__status {
-  display: none;
+  position: absolute;
+  z-index: 2;
+  top: clamp(6px, 0.8vw, 12px);
+  right: clamp(6px, 0.8vw, 13px);
+  display: grid;
+  width: clamp(29px, 3vw, 40px);
+  height: clamp(29px, 3vw, 40px);
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-family: var(--font-text);
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity 0.2s ease,
+    transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+  pointer-events: none;
 }
 
 /* Chosen, not yet judged. It has to read as picked up rather than marked, so
@@ -2971,15 +3208,26 @@ button {
    hover and press rules so the lift survives the pointer leaving the card. */
 .screen--pair-quiz .pair-card.is-selected {
   --accent: #1a91e6;
-  transform: translateY(-8px) scale(1.04);
+  /* Picked cards stand taller than the rest of the board, so which two are in
+     hand is readable at a glance and not only by their glow. */
+  transform: translateY(-10px) scale(1.08);
+  /* A real blue rim round the frame as well as the glow: the frame is a
+     picture, so the only border this card can be given is one thrown outside
+     it. */
+  outline: clamp(4px, 0.5vw, 7px) solid #1a91e6;
+  outline-offset: clamp(-2px, -0.2vw, -1px);
+  border-radius: clamp(14px, 1.6vw, 22px);
   filter:
     drop-shadow(0 0 clamp(9px, 1.4vw, 18px) rgba(56, 182, 255, 0.95))
     drop-shadow(0 0 clamp(20px, 3.2vw, 42px) rgba(26, 145, 230, 0.7));
 }
 
+/* Picked, not judged: a plain blue dot, which is neither a tick nor a cross. */
 .screen--pair-quiz .pair-card.is-selected .pair-card__status {
   background: #1a91e6;
-  box-shadow: inset 0 0 0 clamp(5px, 0.55vw, 7px) #fff;
+  box-shadow:
+    inset 0 0 0 clamp(5px, 0.55vw, 7px) #fff,
+    0 2px 6px rgba(8, 62, 105, 0.45);
   opacity: 1;
   transform: scale(1);
 }
@@ -3017,13 +3265,23 @@ button {
    answered before it dims. */
 .screen--pair-quiz .pair-card.is-correct {
   --accent: #26c36a;
-  opacity: 0.3;
+  /* Stepped back, not faded out - see the same note on section 2's found
+     picture. At 0.3 the tick went with the card and the board stopped saying
+     which pair had been found. */
+  opacity: 0.62;
   cursor: default;
+  outline: clamp(4px, 0.5vw, 7px) solid #26c36a;
+  outline-offset: clamp(-2px, -0.2vw, -1px);
+  border-radius: clamp(14px, 1.6vw, 22px);
+  filter: drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(38, 195, 106, 0.85));
   animation: correct-pop 0.62s ease;
 }
 
 .screen--pair-quiz .pair-card.is-correct .pair-card__status {
   background: var(--green);
+  box-shadow:
+    inset 0 0 0 clamp(3px, 0.32vw, 4px) #fff,
+    0 2px 6px rgba(13, 92, 48, 0.4);
   opacity: 1;
   transform: scale(1);
 }
@@ -3039,8 +3297,27 @@ button {
    pick it again. */
 .screen--pair-quiz .pair-card.is-wrong {
   --accent: #fa6570;
+  outline: clamp(4px, 0.5vw, 7px) solid #fa6570;
+  outline-offset: clamp(-2px, -0.2vw, -1px);
+  border-radius: clamp(14px, 1.6vw, 22px);
   filter: drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(250, 101, 112, 0.9));
   animation: stone-jolt 0.52s cubic-bezier(0.28, 0.9, 0.3, 1);
+}
+
+/* The cross the board never used to draw. It goes on with the jolt and comes
+   off with it, because a card that did not match is still in play - the child
+   can pick it again a moment later. */
+.screen--pair-quiz .pair-card.is-wrong .pair-card__status {
+  background: var(--red);
+  box-shadow:
+    inset 0 0 0 clamp(3px, 0.32vw, 4px) #fff,
+    0 2px 6px rgba(126, 22, 32, 0.4);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.screen--pair-quiz .pair-card.is-wrong .pair-card__status::before {
+  content: "\00d7";
 }
 
 /* Every pair is found, so the board is cleared down to the answer: the
@@ -3429,10 +3706,10 @@ button {
   opacity: 1;
 }
 
-/* The jar is layered over the juice rather than used as a background. JAR.png
-   has a transparent cavity, so this keeps the orange fill behind the glass
-   highlights and brown rim. The percentages below are the measured cavity:
-   x 205..819 and y 240..1400 in the 1024 x 1536 image. */
+/* The jar is layered over the juice rather than used as a background.
+   juice-jar.png has a transparent cavity, so this keeps the orange fill behind
+   the glass highlights and the rim. The percentages below are the measured
+   cavity: x 162..860 and y 300..1395 in the 1024 x 1536 image. */
 :is(.screen--tank-flow, .screen--tank-equation) .tank-unit__art {
   position: relative;
   display: block;
@@ -3448,7 +3725,7 @@ button {
   position: absolute;
   z-index: 2;
   inset: 0;
-  background: url("../assets/images/JAR.png") center / contain no-repeat;
+  background: url("../assets/images/juice-jar.png") center / contain no-repeat;
   content: "";
   pointer-events: none;
 }
@@ -3457,17 +3734,27 @@ button {
   position: absolute;
   z-index: 1;
   display: block;
-  /* The shared upstream SVG has a 200 x 260 viewBox, with its liquid cavity at
-     x 46..194 and y 80..240. Scale that cavity onto JAR.png's measured opening
-     (x 205..819, y 240..1400) and let the PNG cover the unused SVG edges. */
-  top: -10.81%;
-  left: 9.48%;
-  width: 81.03%;
-  height: 122.72%;
-  overflow: visible;
+  /* The SVG this places is the cavity and nothing else - pages.js draws it on
+     a 698 x 1095 viewBox, which is exactly juice-jar.png's measured opening (x
+     162..860, y 300..1395 of the 1024 x 1536 picture). So the box is that
+     opening, stated as hundredths of the picture:
+
+       left    162 / 1024
+       top     300 / 1536
+       width   698 / 1024
+       height  1095 / 1536
+
+     Which is what keeps the juice filling the glass wall to wall and stopping
+     at it: a box measured any other way either leaves a rind of empty glass
+     down both sides or pours the orange out through them. */
+  top: 19.53%;
+  left: 15.82%;
+  width: 68.16%;
+  height: 71.29%;
+  overflow: hidden;
 }
 
-/* JAR.png supplies the glass, rim and silhouette. Keep only the shared SVG's
+/* juice-jar.png supplies the glass, rim and silhouette. Keep only the shared SVG's
    countable liquid bands and ribs behind it. */
 :is(.screen--tank-flow, .screen--tank-equation) :is(
   .tank-shadow,
@@ -3842,7 +4129,12 @@ button {
    belongs to the box it names rather than floating beside it. */
 .screen--tank-flow .tank-fraction-input {
   display: grid;
-  width: clamp(96px, 10vw, 132px);
+  /* Sized against the jar rather than against the window. The jar stops growing
+     at --tank-w's ceiling, and a box measured in vw carries on past it - which
+     is how the two boxes ended up reading as small change beside the thing they
+     are describing on a wide screen. Tied to the jar they hold their share of
+     the board at every size. */
+  width: clamp(112px, calc(var(--tank-w) * 0.58), 228px);
   flex: 0 0 auto;
   grid-template-rows: auto 1fr auto 1fr auto;
   justify-items: center;
@@ -3853,23 +4145,27 @@ button {
   display: block;
 }
 
+/* A box to write a number in, drawn as this game draws everything a number
+   goes on: the board's cream paper in a rim of the board's wood, the numeral
+   in the display face and the board's brown ink. It used to be inked in a teal
+   that appeared nowhere else in the park. */
 .screen--tank-flow .tank-fraction-input input {
   display: block;
   width: 100%;
-  /* Square, and big enough to be what the eye goes to after the tank. */
+  /* Square, and big enough to be what the eye goes to after the jar. */
   aspect-ratio: 1.06;
   height: auto;
   padding: 2px 5px;
-  border: clamp(3px, 0.42vw, 5px) solid #0e6e78;
-  border-radius: clamp(16px, 1.9vw, 26px);
+  border: clamp(3px, 0.42vw, 6px) solid #7a3f10;
+  border-radius: clamp(16px, 1.9vw, 28px);
   outline: none;
-  color: #075b63;
-  background: linear-gradient(168deg, #fffdf3 0%, #fff9e9 100%);
+  color: #7a3f10;
+  background: linear-gradient(155deg, #fffaf0 0%, #f6e7c8 100%);
   box-shadow:
-    inset 0 0 0 max(2px, 0.3vw) #f0e4c4,
-    0 4px 9px rgba(10, 78, 86, 0.14);
+    inset 0 0 0 max(2px, 0.3vw) rgba(255, 226, 172, 0.8),
+    0 clamp(4px, 0.5vw, 7px) 0 rgba(160, 95, 28, 0.45);
   font-family: var(--font-display);
-  --slot-size: clamp(30px, min(3.4vw, 5.4svh), 52px);
+  --slot-size: clamp(34px, min(4vw, 6.4svh), 64px);
   --slot-figures: 1;
   font-size: calc(var(--slot-size) * var(--slot-figures));
   line-height: 1;
@@ -3885,13 +4181,16 @@ button {
    numerator it would sit exactly where the fraction rule goes and read as the
    rule, which is the one line on this board that has to be unmistakable. */
 .screen--tank-flow .tank-fraction-input label:last-of-type input {
-  box-shadow: 0 clamp(5px, 0.6vw, 7px) 0 var(--shadow);
+  box-shadow:
+    inset 0 0 0 max(2px, 0.3vw) rgba(255, 226, 172, 0.8),
+    0 clamp(5px, 0.6vw, 8px) 0 var(--board-wood),
+    clamp(3px, 0.4vw, 5px) clamp(9px, 1.1vw, 13px) 0 rgba(79, 77, 44, 0.22);
 }
 
 /* The muted `?` an empty box shows. A placeholder rather than a value, so the
    box is genuinely empty and the first digit typed does not have to clear it. */
 .screen--tank-flow .tank-fraction-input input::placeholder {
-  color: #cec5a5;
+  color: rgba(122, 63, 16, 0.32);
   opacity: 1;
 }
 .screen--tank-flow .tank-fraction-input input:focus {
@@ -3901,14 +4200,15 @@ button {
 }
 
 /* The rule between them, and it is the rule of a fraction - the same weight
-   the cards of section 3 draw theirs at. */
+   the cards of section 3 draw theirs at, in the same ink the two boxes it
+   separates are written in. */
 .screen--tank-flow .tank-fraction-input__line {
   display: block;
   width: 100%;
-  height: clamp(7px, 0.8vw, 12px);
+  height: clamp(7px, 0.8vw, 13px);
   justify-self: center;
   border-radius: 99px;
-  background: #075b63;
+  background: #7a3f10;
 }
 
 /* --------------------------------------------------------- the number pad --
@@ -3928,51 +4228,75 @@ button {
    over two columns with the eraser beside it, and a full-width Enter key.
    ------------------------------------------------------------------------ */
 
-/* The pad's frame, cut from the same sheet its keys are. Measured off
-   newnumberpad.png (1536 x 1024):
+/* The pad, drawn rather than cropped. It used to be one crop of a sprite sheet
+   with eleven more crops laid on it, which tied the pad to a picture whose
+   frame, keys and wells were a different green from anything else in the park -
+   and pinned every key to a rectangle measured in that picture's pixels.
 
-     panel   x 12..679  y 12..842   (668 x 831)
-     inside  x 48..646  y 48..803
-
-   The box is the panel's ratio, the background is scaled until the panel's 668
-   fills the box width (1536/668 = 229.94%), and the two positions are the
-   offsets that bring image column 12 and row 12 to the box's corner. The keys
-   then sit in a compact three-column grid on the cream, which the padding below
-   reserves. The grip and Enter row share that painted panel without changing
-   its measured outer ratio.
+   It is the game's own board instead: the wooden frame and the sheet of cream
+   paper the melon hangs on, the fraction cards are cut from and the sum is
+   written on, with the numerals in the display face those cards use. One
+   palette for the whole game, and the pad resizes by one number.
 
      1 2 3
      4 5 6
      7 8 9
-     x 0 v
+     x 0 <
+     [ Enter ]
    ---------------------------------------------------------------------- */
 .screen--tank-flow .tank-keypad {
+  /* The pad's width, and the only number in this block. Everything else is a
+     multiple of it, and it has to be: this box is `position: fixed`, so a
+     percentage padding on it resolves against its containing block - whatever
+     ancestor happens to establish one - and `cqw` resolves against the
+     nearest container ABOVE it. Both were tried and both sized the pad's
+     insides off something that was not the pad.
+
+     Bigger than the sprite pad it replaces, because nothing on it is a picture
+     that stops looking right when it grows. */
+  --pad-w: clamp(240px, calc(var(--tank-w) * 1.08), 396px);
+  --pad-radius: calc(var(--pad-w) * 0.075);
+  --pad-frame: calc(var(--pad-w) * 0.045);
+
   position: fixed;
   z-index: 40;
-  width: clamp(230px, 27vw, 344px);
+  width: var(--pad-w);
   left: 0;
   top: 0;
-  aspect-ratio: 668 / 831;
+  /* No ratio. The pad used to be a picture with a shape of its own; now it is
+     as deep as the keys standing in it, so the rows below are `auto` and each
+     key's own square gives the row its height. */
   display: grid;
+  /* Six columns for three keys a row, because the fourth row is not three
+     keys: the nought and the eraser take half the pad each, and a half cannot
+     be cut out of three columns. Every digit spans two, those two span three.
+     The gaps land in the same places either way, so the top three rows are
+     unchanged by it. */
   grid-template-areas:
-    "grip grip grip"
-    "k1 k2 k3"
-    "k4 k5 k6"
-    "k7 k8 k9"
-    "k0 k0 ke"
-    "enter enter enter";
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: auto repeat(4, minmax(0, 1fr)) auto;
+    "grip grip grip grip grip grip"
+    "k1   k1   k2   k2   k3   k3"
+    "k4   k4   k5   k5   k6   k6"
+    "k7   k7   k8   k8   k9   k9"
+    "k0   k0   k0   ke   ke   ke"
+    "enter enter enter enter enter enter";
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(6, auto);
   align-items: center;
   justify-items: center;
-  gap: 1.2% 2%;
-  background: url("../assets/images/newnumberpad.png") 1.382% 6.216% / 229.94% auto no-repeat;
-  filter: drop-shadow(0 clamp(9px, 1.2vw, 14px) clamp(11px, 1.5vw, 18px) rgba(71, 45, 17, 0.28));
-  /* The cream inside the frame. All four are shares of the box's WIDTH, which
-     is what a percentage padding resolves against on every side - so the two
-     vertical insets are their share of the height turned into width by the
-     panel's own ratio (831/668). */
-  padding: 5.39% 4.94% 5.53% 5.39%;
+  gap: calc(var(--pad-w) * 0.026) calc(var(--pad-w) * 0.03);
+  /* Frame, then the lighter lip the board art has inside its frame, then the
+     paper the keys stand on - the same three layers, in the same order, as the
+     counting board in section 7. */
+  border: var(--pad-frame) solid var(--board-wood);
+  border-radius: var(--pad-radius);
+  background: linear-gradient(180deg, var(--board-paper) 0%, var(--board-paper-deep) 100%);
+  box-shadow:
+    inset 0 0 0 calc(var(--pad-w) * 0.008) rgba(255, 226, 172, 0.7),
+    0 0 0 calc(var(--pad-w) * 0.009) var(--board-edge),
+    0 clamp(9px, 1.2vw, 16px) clamp(12px, 1.6vw, 22px) rgba(71, 45, 17, 0.34);
+  /* Spent as a multiple of --pad-w rather than written as a percentage, so the
+     insets are shares of THIS box and not of whatever it is positioned in. */
+  padding: calc(var(--pad-w) * 0.035);
   touch-action: none;
   transition:
     opacity 0.28s ease,
@@ -4003,14 +4327,14 @@ button {
 .screen--tank-flow .tank-keypad__grip {
   display: grid;
   grid-area: grip;
-  width: 82%;
-  height: clamp(20px, 2.2vw, 28px);
+  width: 76%;
+  height: calc(var(--pad-w) * 0.062);
   place-items: center;
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 250, 220, 0.96), rgba(222, 174, 74, 0.92));
-  box-shadow: inset 0 -2px 0 rgba(122, 63, 16, 0.28);
+  background: linear-gradient(180deg, #f6dda9 0%, #d9a24f 100%);
+  box-shadow: inset 0 calc(var(--pad-w) * -0.006) 0 rgba(122, 63, 16, 0.28);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -4029,38 +4353,44 @@ button {
 
 .screen--tank-flow .tank-keypad__grip-bars {
   display: block;
-  width: clamp(34px, 4vw, 46px);
-  height: 8px;
-  background: repeating-linear-gradient(180deg, #8b551d 0 3px, transparent 3px 5px);
+  width: calc(var(--pad-w) * 0.14);
+  height: calc(var(--pad-w) * 0.022);
+  background: repeating-linear-gradient(
+    180deg,
+    #8b551d 0 calc(var(--pad-w) * 0.008),
+    transparent calc(var(--pad-w) * 0.008) calc(var(--pad-w) * 0.014)
+  );
   opacity: 0.82;
   pointer-events: none;
 }
 
-/* Every key is one crop of the same sheet. The four numbers come from the
-   markup - see KEY_SPRITES in pages.js - and the arithmetic is the same for
-   all twelve: scale the sheet until the sprite fills the key, then slide the
-   sheet so the sprite's corner lands on the key's corner. */
+/* A key, and every one of them is the same key: a square tile of the board's
+   own cream in a rim of the board's own wood, with the numeral on it in the
+   display face this game writes every number in. There is no sheet to crop and
+   no per-key arithmetic - the twelve differ only in what is written on them
+   and which cell of the pad they stand in. */
 .screen--tank-flow .tank-key {
-  --sheet-w: 1536;
-  --sheet-h: 1024;
-
   display: grid;
   min-width: 0;
   place-items: center;
   padding: 0;
-  border: 0;
-  background:
-    url("../assets/images/newnumberpad.png")
-    calc(var(--sx) / (var(--sheet-w) - var(--sw)) * 100%)
-    calc(var(--sy) / (var(--sheet-h) - var(--sh)) * 100%)
-    / calc(var(--sheet-w) / var(--sw) * 100%) calc(var(--sheet-h) / var(--sh) * 100%)
-    no-repeat;
-  aspect-ratio: var(--sw) / var(--sh);
-  color: #7a3f10;
+  border: calc(var(--pad-w) * 0.011) solid #a05f1c;
+  border-radius: calc(var(--pad-w) * 0.05);
+  background: linear-gradient(180deg, #fff8e2 0%, #f7e6bd 100%);
+  box-shadow:
+    /* the light along the top of a key and the shade gathered at its foot */
+    inset 0 calc(var(--pad-w) * 0.012) 0 rgba(255, 255, 255, 0.85),
+    inset 0 calc(var(--pad-w) * -0.016) 0 rgba(160, 95, 28, 0.2),
+    /* and the key standing off the paper */
+    0 calc(var(--pad-w) * 0.011) 0 rgba(160, 95, 28, 0.55);
+  aspect-ratio: 1;
+  color: #8b4306;
   cursor: pointer;
   font-family: var(--font-display);
-  font-size: clamp(21px, min(2.4vw, 3.7svh), 29px);
+  font-size: calc(var(--pad-w) * 0.115);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
+  text-shadow: 0 calc(var(--pad-w) * 0.004) 0 rgba(255, 250, 228, 0.9);
   /* A finger presses a key; the grip remains the pad's only drag handle. */
   touch-action: none;
   user-select: none;
@@ -4072,77 +4402,104 @@ button {
     opacity 0.16s ease;
 }
 
-/* The upstream shared pad may omit the local modifier classes, so every digit
-   receives both its crop and its grid position from the stable data attribute. */
+/* A key fills its well. One width for all eleven, and the square ratio above
+   turns it into the height, so no key can come out a different size from its
+   neighbour. */
 .screen--tank-flow .tank-key[data-key-digit],
 .screen--tank-flow .tank-key--erase {
-  width: 66%;
+  width: 92%;
   height: auto;
+  max-height: 100%;
 }
 
-.screen--tank-flow .tank-key[data-key-digit="0"] {
-  width: 33%;
+/* The bottom pair take half the pad each. They are the only two keys that are
+   not square: their height is the height a digit key comes out at - two of the
+   six columns and the gap between them, less the 8% a key leaves round itself -
+   so the row is exactly as deep as the three above it. */
+.screen--tank-flow .tank-key[data-key-digit="0"],
+.screen--tank-flow .tank-key--erase {
+  width: 100%;
+  height: calc(var(--pad-w) * 0.239);
+  aspect-ratio: auto;
 }
 
-.screen--tank-flow .tank-key[data-key-digit="1"] { --sx: 702; --sy: 41; --sw: 180; --sh: 181; grid-area: k1; }
-.screen--tank-flow .tank-key[data-key-digit="2"] { --sx: 895; --sy: 41; --sw: 178; --sh: 180; grid-area: k2; }
-.screen--tank-flow .tank-key[data-key-digit="3"] { --sx: 1086; --sy: 41; --sw: 179; --sh: 181; grid-area: k3; }
-.screen--tank-flow .tank-key[data-key-digit="4"] { --sx: 702; --sy: 232; --sw: 180; --sh: 180; grid-area: k4; }
-.screen--tank-flow .tank-key[data-key-digit="5"] { --sx: 895; --sy: 232; --sw: 178; --sh: 180; grid-area: k5; }
-.screen--tank-flow .tank-key[data-key-digit="6"] { --sx: 1086; --sy: 232; --sw: 179; --sh: 180; grid-area: k6; }
-.screen--tank-flow .tank-key[data-key-digit="7"] { --sx: 702; --sy: 423; --sw: 180; --sh: 180; grid-area: k7; }
-.screen--tank-flow .tank-key[data-key-digit="8"] { --sx: 895; --sy: 423; --sw: 178; --sh: 180; grid-area: k8; }
-.screen--tank-flow .tank-key[data-key-digit="9"] { --sx: 1086; --sy: 423; --sw: 179; --sh: 180; grid-area: k9; }
-.screen--tank-flow .tank-key[data-key-digit="0"] { --sx: 895; --sy: 614; --sw: 178; --sh: 176; grid-area: k0; }
-.screen--tank-flow .tank-key--erase { --sx: 1287; --sy: 137; --sw: 232; --sh: 230; grid-area: ke; }
+/* Which cell each key stands in. The grid is named in .tank-keypad above; this
+   is the only thing that differs between one digit and the next. */
+.screen--tank-flow .tank-key[data-key-digit="1"] { grid-area: k1; }
+.screen--tank-flow .tank-key[data-key-digit="2"] { grid-area: k2; }
+.screen--tank-flow .tank-key[data-key-digit="3"] { grid-area: k3; }
+.screen--tank-flow .tank-key[data-key-digit="4"] { grid-area: k4; }
+.screen--tank-flow .tank-key[data-key-digit="5"] { grid-area: k5; }
+.screen--tank-flow .tank-key[data-key-digit="6"] { grid-area: k6; }
+.screen--tank-flow .tank-key[data-key-digit="7"] { grid-area: k7; }
+.screen--tank-flow .tank-key[data-key-digit="8"] { grid-area: k8; }
+.screen--tank-flow .tank-key[data-key-digit="9"] { grid-area: k9; }
+.screen--tank-flow .tank-key[data-key-digit="0"] { grid-area: k0; }
 
-.screen--tank-flow .tank-key[data-key-digit] .tank-key__face,
-.screen--tank-flow .tank-key--erase .tank-key__erase {
-  display: none;
+/* The eraser is the one key that undoes rather than writes, so it is the one
+   key that is not cream: the game's red, with the backspace arrow on it. */
+.screen--tank-flow .tank-key--erase {
+  grid-area: ke;
+  border-color: #b8323f;
+  color: #fff;
+  background: linear-gradient(180deg, #ff7d84 0%, #ed5260 100%);
+  box-shadow:
+    inset 0 calc(var(--pad-w) * 0.012) 0 rgba(255, 255, 255, 0.4),
+    inset 0 calc(var(--pad-w) * -0.016) 0 rgba(140, 28, 38, 0.32),
+    0 calc(var(--pad-w) * 0.011) 0 rgba(140, 28, 38, 0.55);
+  font-size: calc(var(--pad-w) * 0.105);
+  text-shadow: 0 calc(var(--pad-w) * 0.004) 0 rgba(120, 20, 30, 0.45);
 }
 
-/* Enter keeps the upstream full-width action while using the local board's
-   cream, wood and confirmation sprite. */
+/* Enter runs the width of the pad and says what it does. It used to carry the
+   sheet's green tick instead, which is the mark this game puts on a card that
+   was RIGHT - so a key wearing it looked like a verdict rather than a key, and
+   it was on the pad before there was anything to be right about. The word is
+   plainer and it is the word the pad's own label promises.
+
+   Drawn as the wooden key it is: the board's cream face, the board's brown
+   rim, the board's ink - the same three the digits are painted in on the
+   sheet - so the one key that is not a sprite still belongs to the pad. */
 .screen--tank-flow .tank-key--enter,
 .screen--tank-flow .tank-key--confirm {
   position: relative;
-  width: 94%;
-  height: clamp(30px, min(4.4vw, 6.2svh), 54px);
+  display: grid;
+  width: 100%;
+  /* Taller than a key. It is the one thing on the pad that ends a step rather
+     than adding to one, so it is given the weight to say so. */
+  height: calc(var(--pad-w) * 0.19);
   grid-area: enter;
-  grid-template-columns: auto auto;
-  justify-content: center;
-  gap: clamp(5px, 0.7vw, 9px);
+  place-items: center;
   aspect-ratio: auto;
-  border: 3px solid #7a3f10;
+  border: calc(var(--pad-w) * 0.011) solid #a05f1c;
   border-radius: 999px;
   color: #67350e;
-  background: linear-gradient(180deg, #fff6d8 0%, #efbd61 100%);
-  box-shadow: inset 0 -3px 0 rgba(122, 63, 16, 0.24);
-  font-size: clamp(17px, min(1.8vw, 2.8svh), 23px);
+  background: linear-gradient(180deg, #ffe9a8 0%, #efbd61 100%);
+  box-shadow:
+    inset 0 calc(var(--pad-w) * 0.012) 0 rgba(255, 255, 255, 0.6),
+    inset 0 calc(var(--pad-w) * -0.016) 0 rgba(160, 95, 28, 0.24),
+    0 calc(var(--pad-w) * 0.011) 0 rgba(160, 95, 28, 0.55);
+  font-family: var(--font-display);
+  font-size: calc(var(--pad-w) * 0.082);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-shadow: 0 calc(var(--pad-w) * 0.004) 0 rgba(255, 249, 226, 0.85);
 }
 
-.screen--tank-flow .tank-key--enter::before,
-.screen--tank-flow .tank-key--confirm::before {
-  width: clamp(26px, 3.1vw, 38px);
-  aspect-ratio: 232 / 228;
-  background:
-    url("../assets/images/newnumberpad.png")
-    calc(1287 / (1536 - 232) * 100%)
-    calc(393 / (1024 - 228) * 100%)
-    / calc(1536 / 232 * 100%) calc(1024 / 228 * 100%)
-    no-repeat;
-  content: "";
-}
-
-/* A wooden key, so it lifts and lights rather than changing colour. */
+/* A wooden key, so it lifts and lights rather than changing colour - and when
+   it is pressed it goes down onto the bar of shade under it, the way a key
+   with a real thickness would. */
 .screen--tank-flow .tank-key:hover:not(:disabled) {
-  transform: translateY(-2px) scale(1.02);
-  filter: brightness(1.06);
+  transform: translateY(calc(var(--pad-w) * -0.006));
+  filter: brightness(1.05);
 }
 
 .screen--tank-flow .tank-key:active:not(:disabled) {
-  transform: translateY(2px) scale(0.97);
-  filter: brightness(0.96);
+  transform: translateY(calc(var(--pad-w) * 0.009));
+  box-shadow:
+    inset 0 calc(var(--pad-w) * 0.008) 0 rgba(160, 95, 28, 0.24),
+    0 0 0 rgba(160, 95, 28, 0.55);
+  filter: brightness(0.98);
   transition-duration: 0.06s;
 }
 
@@ -4294,10 +4651,14 @@ button {
   transition: opacity 0.42s ease 0.2s, visibility 0s linear 0.62s;
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .pipe-network {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0.16s, 0s;
+/* The pipework stays down. The juice is carried across in the jar now - see
+   the pouring block in this section - and a jar tipping over the collector
+   while a pipe runs between the two is two stories about the same water. */
+.screen--tank-flow .tank-lab[data-stage="combine"] .pipe-network,
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-valve {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* `--pipe` is the bore, and the only number here to change: the other four
@@ -4423,13 +4784,121 @@ button {
   top: calc(52.25% - 0.427 * var(--valve));
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .tank-valve {
-  opacity: 1;
-  /* Still centred on the pipe it sits astride - the left-edge anchoring below
-     belongs to the answer entry, not to the taps. */
-  transform: translate(-50%, -50%) scale(1);
-  visibility: visible;
-  transition-delay: 0.34s, 0.34s, 0s;
+/* ================================================= pouring, jar by jar ====
+   The combining step, and how a child is told what to do in it without a
+   sentence: the jar whose turn it is lights up and breathes, so the thing to
+   tap is the thing that is moving. Tapping it carries it over the collecting
+   jar, tips it up, and empties it a band at a time; when it is empty it goes
+   back to its own place and the other jar starts asking.
+
+   Every position here is a station position - the same left/top the combine
+   stage above sets - so the jar travels on the transition it already has.
+   ====================================================================== */
+
+/* Waiting to be tapped. The glow is the game's own gold, which is what every
+   other section lights a card with when a finger is near it, and the breath is
+   small on purpose: an invitation, not an alarm. */
+.screen--tank-flow .tank-station.is-inviting {
+  cursor: pointer;
+  animation: jar-invite 1.5s ease-in-out infinite;
+}
+
+.screen--tank-flow .tank-station.is-inviting .tank-unit__art {
+  filter:
+    drop-shadow(0 0 clamp(10px, 1.5vw, 20px) rgba(255, 208, 70, 0.95))
+    drop-shadow(0 0 clamp(22px, 3.4vw, 46px) rgba(255, 170, 32, 0.7));
+}
+
+.screen--tank-flow .tank-station.is-inviting:focus-visible {
+  outline: clamp(4px, 0.5vw, 6px) solid rgba(255, 214, 51, 0.95);
+  outline-offset: clamp(6px, 0.8vw, 12px);
+  border-radius: clamp(14px, 1.8vw, 26px);
+}
+
+/* Carried, and set down where the mouth is over the collector rather than
+   where the jar is. Those are not the same place: the glass turns about a
+   point low down itself, so a jar tipped to 45 degrees carries its mouth most
+   of its own length off to one side, and a station simply parked above the
+   collector pours past it.
+
+   So the offset is worked from the tilt instead of guessed. The jar is 1.5
+   station widths tall (the art's 2:3), the pivot is 0.36 of that below its
+   centre, and both are spent at the stage's 0.66 scale - which puts the mouth
+   0.581 station widths to the side and 0.225 above where the station is put.
+   Everything here is in --tank-w, so the aim holds at every window size. */
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--a.is-pouring-out,
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--b.is-pouring-out {
+  /* High enough that the stream has a fall to it and the tipped glass is clear
+     of the collector's rim. 78% is the collector's own line - see the combine
+     stage above - so this stays a quarter of a jar above it whatever size the
+     jars are. */
+  top: calc(78% - 0.75 * var(--tank-w));
+  z-index: 7;
+}
+
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--a.is-pouring-out {
+  left: calc(50% - 0.581 * var(--tank-w));
+}
+
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--b.is-pouring-out {
+  left: calc(50% + 0.581 * var(--tank-w));
+}
+
+/* Tipped. It is the glass that turns, not the station and not the unit: the
+   station carries a translate and a scale of its own, and a rotation composed
+   on top of those swings the box round a point half a jar away from where it
+   looks; the unit carries the answer chip, and a chip that turns with the jar
+   ends up reading its fraction upside down. So the picture alone turns, about
+   a point low in the glass - where a hand would hold it - and the jar tips
+   rather than spins. */
+:is(.screen--tank-flow, .screen--tank-equation) .tank-unit__art {
+  transform-origin: 50% 86%;
+  transition:
+    filter 0.34s ease,
+    rotate 0.5s cubic-bezier(0.3, 0.9, 0.35, 1) 0.42s;
+}
+
+.screen--tank-flow .tank-station--a.is-pouring-out .tank-unit__art {
+  rotate: 45deg;
+}
+
+.screen--tank-flow .tank-station--b.is-pouring-out .tank-unit__art {
+  rotate: -45deg;
+}
+
+/* The chip stays where it was put and stays the right way up - it is a label
+   on the jar, not part of the picture - but it steps aside while the jar is
+   being carried, so it is not sitting in the middle of the pour. */
+.screen--tank-flow .tank-station.is-pouring-out .tank-answer-chip {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* The juice on its way down, drawn on the collecting jar rather than on the
+   one doing the pouring: the pouring jar is tilted and travelling, and a
+   stream hung off it would tilt and travel with it. Anchored on the jar the
+   juice is going INTO, it falls straight down into the middle of the rim, and
+   it is faded out at the top so it does not have to end exactly at the tipped
+   mouth at every window size. */
+.screen--tank-flow .tank-lab.is-pouring .tank-station--collector::before {
+  position: absolute;
+  z-index: -1;
+  bottom: 58%;
+  left: 50%;
+  width: 13%;
+  height: 95%;
+  border-radius: 999px;
+  background: linear-gradient(
+    0deg,
+    rgba(242, 138, 23, 0.95) 0%,
+    rgba(246, 160, 40, 0.92) 45%,
+    rgba(250, 186, 90, 0) 100%
+  );
+  content: "";
+  transform: translateX(-50%) scaleY(0.15);
+  transform-origin: 50% 100%;
+  animation: jar-stream 0.42s ease 0.62s both;
+  pointer-events: none;
 }
 
 .screen--tank-flow .tank-valve__art {
@@ -4578,7 +5047,36 @@ button {
 
 .screen--tank-equation {
   width: min(1080px, 100%);
+
+  /* This is the one page of the game with no instruction panel - see the "no
+     banner" note below - so its prompt row holds nothing and the board gets
+     that depth too. Both are restated here rather than inherited: a custom
+     property is substituted where it is declared, so :root's --board-row-h
+     already has :root's prompt row baked into it. */
+  --prompt-row-h: 0px;
+  --board-row-h: calc(
+    100svh - 2 * var(--shell-pad-y) - var(--chrome-header-h) -
+      var(--chrome-footer-h) - 3 * var(--chrome-gap)
+  );
+
+  /* The row gap of the sentence - see .equation-grid - named because the fit
+     below has to take it off the height first. */
+  --eq-gap: clamp(6px, 1.4svh, 16px);
+
+  /* The widest a tank may be and still leave the whole sentence inside the
+     board. A column is a tank (1.5 tank-widths tall, the jar's 2:3) over a
+     chip (0.52 tank-widths wide, and 1.22 of that tall - the chip's own
+     ratio), which is 2.14 tank-widths plus the gap between them. Without this
+     the tanks were sized off the raw viewport and the figures row hung below
+     the bottom of the screen. */
+  --eq-fit: calc((var(--board-row-h) - var(--eq-gap)) / 2.14);
+  --eq-tank-w: clamp(90px, min(24vw, 33svh, var(--eq-fit)), 266px);
 }
+
+/* The same checked cloth sections 1 and 4 are laid on. This screen is the
+   answer to the jars the child just poured, so it happens on the table those
+   jars were standing on rather than straight on the grass - and the shared
+   rule above is what draws it, cloth margin and all. */
 
 /* One block, centred: unlike the lab there is nothing here that grows or moves
    about, so the sentence sits in the middle of the room it has. */
@@ -4599,7 +5097,30 @@ button {
    still in the page as a heading for a screen reader - see
    tankEquationMarkup in pages.js - because a reader has no picture to take it
    from.
+
+   And that is what these two rules are: the panel is taken out of the picture
+   without being taken out of the page. It was only ever invisible - nothing
+   here ever puts `is-speaking` on it - so it was standing in the layout as a
+   band of empty sky a sixth of the screen deep, which is exactly the room the
+   note above says goes to the tanks. --prompt-row-h on the screen is 0 to
+   match, and the board's own height follows from it.
    ---------------------------------------------------------------------- */
+
+.screen--tank-equation .page-prompt {
+  min-height: 0;
+  padding: 0;
+}
+
+.screen--tank-equation .prompt-banner {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
 
 /* ----------------------------------------------------------- the sentence -- */
 
@@ -4626,7 +5147,7 @@ button {
   grid-template-columns: repeat(5, auto);
   align-items: center;
   justify-content: center;
-  gap: clamp(6px, 1.4svh, 16px) clamp(4px, 1.4vw, 22px);
+  gap: var(--eq-gap) clamp(4px, 1.4vw, 22px);
 }
 
 /* A cell of the sentence, before it has arrived and after. Held back rather
@@ -4662,7 +5183,7 @@ button {
    a caption on that picture. The `svh` term is what keeps three of them and
    their figures inside a short window. */
 .screen--tank-equation .equation-tank {
-  width: clamp(108px, min(24vw, 33svh), 266px);
+  width: var(--eq-tank-w);
 }
 
 /* The sum has no water in it to move, so the bubbles are stilled - they are
@@ -4691,15 +5212,37 @@ button {
    board is wearing it first.
    ---------------------------------------------------------------------- */
 
+/* Each fraction of the sum is the chip a jar wears once it has been read - see
+   .tank-answer-chip in section 10, which is where this look comes from and
+   which is why it is worth the repetition: the fraction the child wrote on the
+   jar and the fraction standing under it here are the same object, so they are
+   drawn the same way.
+
+   A rounded tile of cream paper in a brown rim, its numerals in the display
+   face, and one bar of the column's own colour under it. The whole tile is a
+   multiple of --eq-card-w: percentage padding resolves against the containing
+   block and `cqw` against the nearest container ABOVE, so neither can be a
+   share of THIS box. */
 .screen--tank-equation .equation-fraction {
   /* Column A. The other two override it; anything that is not a column of the
      sum falls back to this, so a chip can never be left without a colour. */
   --chip: #a95bea;
   --chip-soft: #e3cdf8;
+  --eq-card-w: calc(var(--eq-tank-w) * 0.52);
+
   display: grid;
-  grid-template-rows: auto 6px auto;
-  justify-items: stretch;
-  gap: 6px;
+  width: var(--eq-card-w);
+  justify-self: center;
+  aspect-ratio: 0.82;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  gap: calc(var(--eq-card-w) * 0.04);
+  padding: calc(var(--eq-card-w) * 0.1) calc(var(--eq-card-w) * 0.13);
+  border: calc(var(--eq-card-w) * 0.045) solid #7a3f10;
+  border-radius: calc(var(--eq-card-w) * 0.2);
+  color: #7a3f10;
+  background: linear-gradient(155deg, #fffaf0 0%, #f6e7c8 100%);
 }
 
 .screen--tank-equation .equation-cell--b .equation-fraction {
@@ -4716,26 +5259,21 @@ button {
    so a chip is coloured all through and not only along its bottom edge - and
    the wash is kept low enough that the ink numeral on it is the darkest thing
    in the box by a long way. */
+/* The numeral on the chip, and nothing else: the rim and the cream belong to
+   the chip around it, so a box drawn here would be a second chip printed on
+   the first. Inked in the chip's own colour - see .tank-chip-fraction. */
 .screen--tank-equation .equation-box {
   display: grid;
-  min-width: clamp(54px, 6.6vw, 92px);
-  min-height: clamp(50px, min(6.8vw, 9.2svh), 80px);
   place-items: center;
-  padding: 2px clamp(5px, 0.7vw, 9px);
-  border: clamp(3px, 0.42vw, 4px) solid var(--ink);
-  border-radius: clamp(14px, 1.5vw, 19px);
-  color: var(--ink);
-  background: linear-gradient(
-    158deg,
-    #fff 0%,
-    color-mix(in srgb, var(--chip) 16%, #fff) 100%
-  );
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
   font-family: var(--font-display);
-  font-size: clamp(28px, min(3.4vw, 5.2svh), 48px);
-  line-height: 1;
-  transition:
-    background 0.34s ease,
-    box-shadow 0.34s ease;
+  font-size: calc(var(--eq-card-w) * 0.42);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.82;
+  transition: color 0.34s ease;
 }
 
 /* The stack of bands, under the denominator alone: under the numerator a bar
@@ -4744,11 +5282,13 @@ button {
    a pale cut of the first, because that is the edge the cards of sections 1 to
    3 are drawn with - and then the board's own shadow behind both, so the chip
    still sits on the page rather than floating off it. */
-.screen--tank-equation .equation-fraction .equation-box:last-child {
+/* The chip stands off the cloth on its column's own colour, exactly as the
+   chip on a jar stands off the glass - one bar of colour under it, and the
+   board's shade under that. */
+.screen--tank-equation .equation-fraction {
   box-shadow:
-    0 clamp(5px, 0.6vw, 7px) 0 var(--chip),
-    0 clamp(9px, 1.1vw, 13px) 0 var(--chip-soft),
-    clamp(3px, 0.4vw, 5px) clamp(11px, 1.3vw, 15px) 0 rgba(79, 151, 194, 0.16);
+    0 calc(var(--eq-card-w) * 0.07) 0 var(--chip),
+    calc(var(--eq-card-w) * 0.05) calc(var(--eq-card-w) * 0.1) 0 rgba(79, 77, 44, 0.2);
 }
 
 /* ------------------------------------------------------------- the merge --
@@ -4796,7 +5336,7 @@ button {
 /* `1+2` while it is `1+2`: a size down, because three characters are standing
    where every other box has one. */
 .screen--tank-equation .equation-sum__terms {
-  font-size: clamp(21px, min(2.5vw, 3.8svh), 34px);
+  font-size: calc(var(--eq-card-w) * 0.26);
 }
 
 .screen--tank-equation .equation-sum__term,
@@ -4814,7 +5354,7 @@ button {
 /* The result, at the full size of a numerator - it is one number now - and
    waiting at nothing until the two terms come together. */
 .screen--tank-equation .equation-sum__result {
-  font-size: clamp(28px, min(3.4vw, 5.2svh), 48px);
+  font-size: calc(var(--eq-card-w) * 0.42);
   opacity: 0;
   transform: scale(0.3);
   transition:
@@ -4844,23 +5384,23 @@ button {
   transform: scale(1);
 }
 
-/* The box takes the answer's own colour as the answer lands in it - one ring of
-   green, the way a right card is marked in every other section. It is green
-   only from this moment: until the two terms come together the column is blue
-   like the other two, so the green arriving is the thing that says "this is the
-   answer" rather than a colour that was already sitting there waiting. */
-.screen--tank-equation .equation-box--sum.is-merged {
-  border-color: #14824a;
-  box-shadow: 0 0 0 clamp(3px, 0.36vw, 4px) rgba(32, 185, 98, 0.24);
-}
+/* The answer's card takes the answer's own colour as the answer lands on it -
+   the green every other section marks a right card with, thrown round the card
+   the way section 1 and section 3 throw it round theirs. It is green only from
+   this moment: until the two terms come together the column is coloured like
+   the other two, so the green arriving is the thing that says "this is the
+   answer" rather than a colour that was sitting there waiting.
 
-/* And the chip under it turns with it - face, bands and all - so the answer is
-   one green object rather than a green ring on a blue card. Driven off the grid
-   because which column the answer is in is the controller's to say; see
-   mergeSum in app.js. */
+   Driven off the grid because which column the answer is in is the
+   controller's to say; see mergeSum in app.js. */
 .screen--tank-equation .equation-grid.is-merged .equation-cell--total .equation-fraction {
   --chip: var(--green);
   --chip-soft: #b3ecca;
+  border-color: #14824a;
+  box-shadow:
+    0 calc(var(--eq-card-w) * 0.07) 0 var(--chip),
+    0 0 0 calc(var(--eq-card-w) * 0.04) rgba(38, 195, 106, 0.3),
+    calc(var(--eq-card-w) * 0.05) calc(var(--eq-card-w) * 0.1) 0 rgba(79, 77, 44, 0.2);
 }
 
 /* And the water the figures are about, lit as they add up: the tank and the
@@ -4878,12 +5418,14 @@ button {
     drop-shadow(0 0 12px rgba(32, 185, 98, 0.55));
 }
 
+/* The rule of the fraction, drawn as the chip on a jar draws its own - full
+   width of the chip's face, in the chip's ink. */
 .screen--tank-equation .equation-fraction__line {
   width: 100%;
-  height: 6px;
+  height: calc(var(--eq-card-w) * 0.055);
   align-self: center;
   border-radius: 99px;
-  background: var(--ink);
+  background: currentColor;
 }
 
 /* ---------------------------------------------------------------- signs --
@@ -4900,7 +5442,10 @@ button {
 }
 
 .screen--tank-equation .equation-sign {
-  color: #4f6d84;
+  /* The signs are written on the cloth in the same brown as the numbers, so
+     the sentence reads as one hand rather than two. */
+  color: #7a3f10;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.55);
   font-family: var(--font-display);
   font-size: clamp(24px, min(3vw, 4.8svh), 46px);
   line-height: 1;

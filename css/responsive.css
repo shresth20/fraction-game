@@ -32,8 +32,13 @@
    ======================================================================== */
 
 @media (min-width: 620px) and (min-aspect-ratio: 1 / 1) {
-  .game-shell {
-    padding: clamp(8px, 2.4svh, 26px) clamp(12px, 2.6vw, 44px);
+  /* The tokens, not the padding: `.game-shell` already spends them, and the
+     board-height sums in style.css subtract them, so a landscape override that
+     set `padding` directly would leave those sums working off the portrait
+     figure. */
+  :root {
+    --shell-pad-y: clamp(8px, 2.4svh, 26px);
+    --shell-pad-x: clamp(12px, 2.6vw, 44px);
   }
 
   .screen--slice-quiz {
@@ -295,7 +300,9 @@
 
 @media (min-width: 1050px) and (max-height: 760px) {
   .screen--picture-quiz .object-grid {
-    --card-size: clamp(178px, 36svh, 336px);
+    /* Still capped by the room the board has - see --card-fit in style.css
+       section 8. Every override of this token has to keep that term. */
+    --card-size: clamp(150px, min(36svh, var(--card-fit)), 336px);
   }
 
   .screen--picture-quiz .feedback-panel {
@@ -307,12 +314,14 @@
 
 @media (min-aspect-ratio: 1 / 1) and (max-height: 680px) {
   .game-shell[data-screen="picture-quiz"] {
-    padding-block: 9px;
+    --shell-pad-y: 9px;
+    padding-block: var(--shell-pad-y);
   }
 
   .screen--picture-quiz .object-grid {
-    --card-size: clamp(160px, 38svh, 300px);
-    gap: 22px 26px;
+    --grid-row-gap: 22px;
+    --card-size: clamp(150px, min(38svh, var(--card-fit)), 300px);
+    gap: var(--grid-row-gap) 26px;
   }
 
   .screen--picture-quiz .object-card {
@@ -433,11 +442,11 @@
    and trimmed by the same tenth for the same reason. */
 @media (min-width: 1050px) and (max-height: 760px) {
   .screen--pair-quiz .pair-grid {
-    --card-size: clamp(132px, 42svh, 340px);
+    --card-size: clamp(120px, min(42svh, var(--card-fit)), 340px);
   }
 
   .screen--pair-quiz .pair-grid--six {
-    --card-size: clamp(110px, min(26.5vw, 38svh), 262px);
+    --card-size: clamp(100px, min(26.5vw, 38svh, var(--card-fit)), 262px);
   }
 }
 
@@ -451,12 +460,12 @@
      range takes in square viewports, where cards this tall would otherwise be
      wider than the room there is for two of them. */
   .screen--pair-quiz .pair-grid {
-    --card-size: clamp(126px, min(44vw, 49svh), 341px);
+    --card-size: clamp(120px, min(44vw, 49svh, var(--card-fit)), 341px);
     gap: 22px 24px;
   }
 
   .screen--pair-quiz .pair-grid--six {
-    --card-size: clamp(104px, min(29vw, 44svh), 252px);
+    --card-size: clamp(100px, min(29vw, 44svh, var(--card-fit)), 252px);
   }
 
   .screen--pair-quiz .feedback-panel {
@@ -584,14 +593,13 @@
      the frame's ratio gives the height and the keys are shares of its wells,
      so one number resizes the whole pad. */
   .screen--tank-flow .tank-keypad {
-    width: 196px;
+    /* The token, not the width: every inset inside the pad is a multiple of
+       it - see the pad in style.css section 10 - so setting `width` on its own
+       would resize the frame and leave the keys laid out for the old one. */
+    --pad-w: 196px;
   }
 
-  /* The sprite frame keeps percentage insets; only its outer size and grip
-     change here, so the cropped keys retain their native aspect ratios. */
-  .screen--tank-flow .tank-keypad__grip {
-    height: 22px;
-  }
+
 
   /* Step 3 keeps the two sources level with one another, shrinks only their
      shells, and leaves the wheels at their full accessible size. */
@@ -756,12 +764,10 @@
   /* Height is what is running out here, so the whole pad comes down a size
      rather than the two boxes losing theirs. */
   .screen--tank-flow .tank-keypad {
-    width: clamp(152px, 17vw, 184px);
+    --pad-w: clamp(152px, 17vw, 184px);
   }
 
-  .screen--tank-flow .tank-keypad__grip {
-    height: clamp(15px, 2.2svh, 22px);
-  }
+
 }
 
 /* ====================================== 10. tank equation - narrow screens ==

@@ -47,14 +47,134 @@
      its exit to a voice, so it shows and releases immediately.
      ====================================================================== */
 
+  /* ================================================ the sentence, spoken ====
+     The instruction arrives a word at a time, in step with the voice reading
+     it. Which word is showing is taken from the clip's own `currentTime` on
+     every frame rather than from a stagger of CSS delays: a delay guesses, and
+     a guess drifts the moment the clip starts late, stalls, or is cut short by
+     an early answer. Reading the clip means the words can only ever be where
+     the voice is.
+
+     The words are cut here rather than in the markup because section 2's
+     sentence has a fraction set into it - splitting the string would take that
+     apart. Only text is split; an element child is wrapped whole and takes its
+     turn as one word.
+
+     .prompt-word is styled in style.css section 6 and starts at opacity 0, so
+     without this the sentence has no words to show and the panel stays blank.
+     ====================================================================== */
+
+  function createPromptWords(banner) {
+    const title = banner ? banner.querySelector(".prompt-title") : null;
+    let words = [];
+
+    function split() {
+      if (!title) return;
+      // A reset that did not rewrite the sentence keeps the spans it already
+      // has - only a genuinely new sentence is cut up again.
+      if (title.dataset.wordsFor === title.textContent) {
+        words = [...title.querySelectorAll(".prompt-word")];
+        return;
+      }
+
+      const sentence = title.textContent;
+
+      /* Walks a node's children, cutting text into words and leaving elements
+         alone - except that an element which is only a wrapper around text is
+         walked into rather than swallowed whole. Section 2's sentence is inside
+         a `.prompt-sentence` span, so without that it would come out as a
+         single "word" and the whole line would appear at once.
+
+         The fraction set into that sentence is the one element that must stay
+         in one piece: it is a numerator over a rule over a denominator, and
+         taking it apart would take the fraction apart. */
+      function cut(parent) {
+        const pieces = [];
+
+        [...parent.childNodes].forEach((node) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            // Keeping the separators means the spacing of the sentence survives
+            // being taken apart and put back together.
+            node.textContent.split(/(\s+)/).forEach((chunk) => {
+              if (!chunk) return;
+              if (!chunk.trim()) {
+                pieces.push(document.createTextNode(chunk));
+                return;
+              }
+              const word = document.createElement("span");
+              word.className = "prompt-word";
+              word.textContent = chunk;
+              pieces.push(word);
+            });
+            return;
+          }
+
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+          if (node.classList.contains("target-fraction")) {
+            const held = document.createElement("span");
+            held.className = "prompt-word";
+            held.append(node);
+            pieces.push(held);
+            return;
+          }
+
+          cut(node);
+          pieces.push(node);
+        });
+
+        parent.replaceChildren(...pieces);
+      }
+
+      cut(title);
+      title.dataset.wordsFor = sentence;
+      words = [...title.querySelectorAll(".prompt-word")];
+    }
+
+    function showTo(ratio) {
+      const shown = Math.round(Math.min(1, Math.max(0, ratio)) * words.length);
+      words.forEach((word, index) => {
+        word.classList.toggle("is-shown", index < shown);
+      });
+    }
+
+    function showAll() {
+      words.forEach((word) => word.classList.add("is-shown"));
+    }
+
+    function hideAll() {
+      words.forEach((word) => word.classList.remove("is-shown"));
+    }
+
+    return { split, showTo, showAll, hideAll };
+  }
+
   function createNarration({ banner, panel, onReleased }) {
     const clip = audio.prompt;
+    const promptWords = createPromptWords(banner);
     let token = 0;
     let frame = 0;
+    let wordsFallback = 0;
     let released = false;
 
+    // Cut the sentence up now rather than waiting for the voice: the panel is
+    // hidden until it is spoken anyway, and a sentence that has not been split
+    // yet is a sentence with no words to reveal.
+    promptWords.split();
+
+    /* The words follow the clip - so if no clip ever plays, nothing would ever
+       reveal them and the instruction would sit there blank. This is the floor
+       under that: whatever happens to the audio, the sentence is readable. */
+    function armWordsFallback() {
+      window.clearTimeout(wordsFallback);
+      wordsFallback = window.setTimeout(() => {
+        if (!frame) promptWords.showAll();
+      }, 1200);
+    }
+
     function setSpeechProgress(value) {
-      banner.style.setProperty("--speech", value.toFixed(4));
+      if (banner) banner.style.setProperty("--speech", value.toFixed(4));
+      promptWords.showTo(value);
     }
 
     function track() {
@@ -71,6 +191,9 @@
     function show() {
       banner.classList.remove("is-collapsing", "is-spoken");
       banner.classList.add("is-speaking");
+      // The panel is on screen now, so the sentence has to appear whether or
+      // not a voice ever turns up to read it word by word.
+      armWordsFallback();
       audio.duckTheme(true);
     }
 
@@ -82,6 +205,12 @@
 
     function hide() {
       if (banner.classList.contains("is-spoken")) return;
+
+      // Whatever the voice got through, the sentence is whole by the time it
+      // is folded away - an answer given early must never leave half of it.
+      stopTracking();
+      window.clearTimeout(wordsFallback);
+      promptWords.showAll();
 
       // The banner leaving is the cue for the options to come forward, so the
       // grow and the fold run together as one movement rather than one after
@@ -101,8 +230,13 @@
       token += 1;
       released = false;
       stopTracking();
+      window.clearTimeout(wordsFallback);
       audio.stopPrompt();
-      setSpeechProgress(0);
+      // Re-split first: a verdict may have put a different sentence in the
+      // panel, so the words being hidden are the ones standing there now.
+      promptWords.split();
+      promptWords.hideAll();
+      if (banner) banner.style.setProperty("--speech", "0");
       banner.classList.remove("is-speaking", "is-collapsing", "is-spoken");
       banner.style.removeProperty("--banner-h");
     }
@@ -230,10 +364,24 @@
      pieces, which is the actual lesson.
      ====================================================================== */
 
+  /* The instruction panel asks the question and only ever asks it. It is not
+     reopened to announce a verdict: the board already says how it went - the
+     card turns green or red, a right answer brings the confetti, and a wrong
+     one opens the counting lesson - and a panel that unfolds again to repeat
+     it in words puts a second thing on screen saying what the first one is
+     already showing. What a verdict still owes is an announcement for a screen
+     reader, and that is what the `.feedback` paragraph is for. */
+
+  /* BOARD.png grows into the picnic scene, followed by the watermelon. Once
+     both have landed, the board can glide into its column and hand attention
+     to the instruction panel and answer cards. */
+  const BOARD_REVEALED_MS = 900;
+
   function createSliceQuiz(host, initialPage, api) {
     let page = initialPage;
     let layout = pages.melonLayout(page);
 
+    const dropBoard = host.querySelector(".drop-board");
     const watermelon = host.querySelector(".watermelon");
     const melonBody = host.querySelector("[data-melon-body]");
     const melonTitle = host.querySelector("[data-melon-title]");
@@ -461,7 +609,6 @@
       watermelon.classList.remove("is-cleared");
       anim.clearFlyingSlices();
       feedback.textContent = "";
-      feedback.className = "feedback";
       anim.clearConfetti();
     }
 
@@ -475,8 +622,8 @@
       });
 
       selectedButton.classList.add("is-correct");
+      // Announced, not shown: the board is where a right answer is seen.
       feedback.textContent = `Amazing! ${colored} out of ${pieces} slices are colored.`;
-      feedback.className = "feedback is-success";
       host.classList.add("is-celebrating");
       audio.correct();
       anim.confetti();
@@ -499,7 +646,6 @@
 
       selectedButton.classList.add("is-wrong");
       feedback.textContent = "Not quite - let's count the pieces together.";
-      feedback.className = "feedback is-error";
       audio.wrong();
 
       // Hold on the red answer before anything moves. The shake runs 0.46s and
@@ -566,10 +712,23 @@
     const instance = {
       /* Reveals the board. Called once the screen is on stage - after the
          start screen for the first level, after the page transition later. */
+      /* The level is built behind the start screen, so the board's bloom is
+         replayed only when the child actually enters. It appears in the centre,
+         the watermelon grows onto it, and then `is-ready` glides the complete
+         board into its column while the instruction and answers arrive.
+
+         `is-dropping` is what makes the card visible at all - `.picture-card`
+         sits at opacity 0 until it goes on (style.css section 7), which is why
+         a reveal that never sets it leaves the board and the melon unpainted. */
       enter() {
+        host.classList.add("is-dropping");
+        anim.replayAnimation(dropBoard);
         anim.replayAnimation(watermelon);
-        host.classList.add("is-ready");
-        narration.startWhenVisible();
+
+        anim.schedule(() => {
+          host.classList.add("is-ready");
+          narration.startWhenVisible();
+        }, reducedMotion ? 0 : BOARD_REVEALED_MS);
       },
 
       /* A new level of the same section: the board stays, its contents change.
@@ -578,18 +737,21 @@
         page = nextPage;
         clearAnswerState();
         narration.reset();
-        host.classList.remove("is-ready");
+        // The wooden board stays planted. Only the old watermelon softens away;
+        // the rebuilt fruit then blooms back in, followed by the new answers.
+        // Taking `is-ready` off instead would send the whole board back to its
+        // intro size and position between two levels of the same section.
+        host.classList.add("is-refreshing");
 
         anim.schedule(() => {
           rebuild();
+          host.classList.remove("is-refreshing");
           anim.replayAnimation(watermelon);
-          // Dropping the exit state in the same frame `is-ready` goes on hands
-          // opacity straight to the deal-in animation, so there is no flash of
-          // a fully visible row between the two.
+          // Removing the exit state hands opacity straight to the incoming
+          // cards' deal animation, so there is no fully-visible flash.
           host.classList.remove("is-answers-leaving");
-          host.classList.add("is-ready");
           narration.startWhenVisible();
-        }, reducedMotion ? 20 : 650);
+        }, reducedMotion ? 20 : 340);
       },
 
       destroy() {
@@ -1465,6 +1627,12 @@
     const pipes = new Map(
       [...host.querySelectorAll("[data-pipe]")].map((pipe) => [pipe.dataset.pipe, pipe]),
     );
+    /* The jars themselves, because in the combining step the jar IS the
+       control: the child taps the jar that is glowing and it is carried over
+       the collector, tipped up, and set back down empty. */
+    const stations = new Map(
+      [...host.querySelectorAll("[data-tank-station]")].map((s) => [s.dataset.tankStation, s]),
+    );
     const entries = new Map(
       [...host.querySelectorAll("[data-tank-entry]")].map((form) => {
         const id = form.dataset.tankEntry;
@@ -1519,6 +1687,12 @@
        a band stops reading as a band arriving. */
     const WATER_STEP = reducedMotion ? 50 : Math.max(240, Math.round(2160 / collected));
     const WATER_SETTLE = reducedMotion ? 30 : 430;
+    /* Carrying the jar over the collector and setting it back down again. Both
+       match the station's own left/top transition in style.css section 10, so
+       the beat the juice starts on is the beat the jar arrives on and the beat
+       the next jar lights up on is the beat this one lands. */
+    const JAR_CARRY = reducedMotion ? 30 : 640;
+    const JAR_RETURN = reducedMotion ? 30 : 640;
     let state = "identify-a";
     let destroyed = false;
 
@@ -1538,14 +1712,47 @@
       progress.setAttribute("aria-label", `Juice jar activity step ${current} of ${LAB_STEPS}`);
     }
 
-    /* The wheels carry no caption, so what a tap is for is said in the two
-       places a caption cannot be read from anyway: the tooltip a pointer finds
-       and the label a screen reader announces. */
-    function setTapText(id, text, ariaLabel) {
-      const tap = taps.get(id);
-      tap.title = text;
-      tap.setAttribute("aria-label", ariaLabel);
+    /* Which jar is asking to be tapped. A jar that is waiting glows and
+       breathes - see .tank-station.is-inviting in style.css section 10 - and
+       for as long as it is waiting it is a real control: focusable, labelled,
+       and answering Enter and Space like the button it is standing in for. */
+    function setPourInvite(id) {
+      stations.forEach((station, key) => {
+        const inviting = key === id;
+        station.classList.toggle("is-inviting", inviting);
+        if (inviting) {
+          station.setAttribute("role", "button");
+          station.setAttribute("tabindex", "0");
+          station.setAttribute(
+            "aria-label",
+            `Pour ${key === "a" ? "Jar A" : "Jar B"} into the collecting jar`,
+          );
+        } else {
+          station.removeAttribute("role");
+          station.removeAttribute("tabindex");
+          station.removeAttribute("aria-label");
+        }
+      });
     }
+
+    function pourFromStation(id) {
+      if (id === "a") pourLeft();
+      else if (id === "b") pourRight();
+    }
+
+    ["a", "b"].forEach((id) => {
+      const station = stations.get(id);
+      if (!station) return;
+      station.addEventListener("click", () => {
+        if (station.classList.contains("is-inviting")) pourFromStation(id);
+      });
+      station.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        if (!station.classList.contains("is-inviting")) return;
+        event.preventDefault();
+        pourFromStation(id);
+      });
+    });
 
     function filledDescription(label, fill) {
       if (!fill) return `${label} is divided into ${total} equal sections and is empty.`;
@@ -1828,17 +2035,22 @@
       keypad.style.transform = `translate(${padPos.x}px, ${padPos.y}px)`;
     }
 
-    /* Where the pad stands before anyone has moved it: the bottom right of the
-       board, clear of the tanks on the left and of the two boxes above it, and
-       within a thumb's reach of the corner a tablet is held by. Once the child
+    /* Where the pad stands before anyone has moved it: off the right-hand edge
+       of the screen, level with the middle of it - beside the board rather than
+       on top of it, so it covers neither the jars on the left nor the two boxes
+       the pad itself writes into. It used to be parked inside the board's own
+       right edge, which was clear of the boxes only while the pad was small.
+       clampPad keeps it on the screen whatever the screen is. Once the child
        has moved it, this is never called again - where they put it is where it
        stays for the rest of the lab. */
     function restKeypad() {
-      const board = lab.getBoundingClientRect();
       const pad = keypad.getBoundingClientRect();
       if (!pad.width) return;
       padPlaced = true;
-      movePad(board.right - pad.width - 12, board.bottom - pad.height - 8);
+      movePad(
+        window.innerWidth - pad.width - 24,
+        (window.innerHeight - pad.height) / 2,
+      );
     }
 
     function beginPadDrag(event) {
@@ -2007,12 +2219,14 @@
       state = "await-a";
       lab.dataset.stage = "combine";
       setLabProgress(3);
-      taps.get("a").disabled = false;
+      // The taps are what the jars used to be poured with. The jar is the
+      // control now, so they are locked and the stylesheet keeps them and
+      // their pipework off this stage.
+      taps.get("a").disabled = true;
       taps.get("b").disabled = true;
-      setTapText("a", "Open the left tap", "Open Jar A's tap");
-      setTapText("b", "Locked", "Jar B's tap is locked until Jar A is empty");
-      announce("Both fractions are ready. Open the left tap for Jar A first.");
-      focusLater(taps.get("a"));
+      setPourInvite("a");
+      announce("Both fractions are ready. Tap Jar A to pour it into the collecting jar.");
+      focusLater(stations.get("a"));
     }
 
     /* What follows a fraction being accepted, by the tank it was about: the
@@ -2060,16 +2274,19 @@
     function finishLeftPour() {
       if (destroyed || state !== "pouring-a") return;
       audio.stopWater();
-      pipes.get("a").classList.remove("is-flowing");
-      pipes.get("a").classList.add("is-used");
       state = "await-b";
-      taps.get("b").disabled = false;
-      setTapText("a", "Jar A is empty", "Jar A's tap is open and the jar is empty");
-      setTapText("b", "Open the right tap", "Open Jar B's tap");
-      announce(
-        `Jar A is empty. The collecting jar is ${fractionWords(page.sources[0].filled, total)} full of juice. Now open the right tap for Jar B.`,
-      );
-      taps.get("b").focus({ preventScroll: true });
+      // Jar A goes back to its own place, empty; only once it has landed does
+      // Jar B start asking to be tapped, so there is one thing to do at a time.
+      stations.get("a").classList.remove("is-pouring-out");
+      lab.classList.remove("is-pouring");
+      anim.schedule(() => {
+        if (destroyed || state !== "await-b") return;
+        setPourInvite("b");
+        announce(
+          `Jar A is empty. The collecting jar is ${fractionWords(page.sources[0].filled, total)} full of juice. Now tap Jar B to pour it in.`,
+        );
+        stations.get("b").focus({ preventScroll: true });
+      }, JAR_RETURN);
     }
 
     /* One tank emptying into another, a band at a time. The two pours are the
@@ -2082,29 +2299,45 @@
        `standing` is what is already in the collecting tank when the pour
        starts, so the second pour carries on counting from where the first one
        left off instead of starting again at one. */
+    /* One jar emptying into another, a band at a time. The two pours are the
+       same movement over different juice, so they are the same function: the
+       jar is lifted over the collector and tipped, the source gives up a band
+       and the collecting jar takes one, as many times as the source has bands
+       to give. The total therefore grows 1, 2, 3 - counted in the very parts
+       the child has just read - rather than jumping from a source to the
+       answer.
+
+       `standing` is what is already in the collecting jar when the pour starts,
+       so the second pour carries on counting from where the first one left off
+       instead of starting again at one.
+
+       Nothing pours until the jar has finished travelling: JAR_CARRY is the
+       station's own left/top transition, so the first band leaves the jar on
+       the frame it arrives over the collector and tips up. */
     function pour(id, standing, after) {
       const source = targets.get(id);
-      const tap = taps.get(id);
-      const side = id === "a" ? "left" : "right";
+      const station = stations.get(id);
       state = `pouring-${id}`;
-      tap.disabled = true;
-      tap.classList.add("is-open");
-      setTapText(id, "Pouring juice...", `The ${side} jar is pouring juice into the collecting jar`);
-      pipes.get(id).classList.add("is-flowing");
+      setPourInvite(null);
+      station.classList.add("is-pouring-out");
       lab.classList.add("is-pouring");
-      audio.startWater(0.42);
+
+      anim.schedule(() => {
+        if (destroyed || state !== `pouring-${id}`) return;
+        audio.startWater(0.42);
+      }, JAR_CARRY);
 
       for (let band = 1; band <= source.filled; band += 1) {
         anim.schedule(() => {
           if (destroyed || state !== `pouring-${id}`) return;
           setTankFill(id, source.filled - band);
           setTankFill("collector", standing + band);
-        }, WATER_LEAD + WATER_STEP * (band - 1));
+        }, JAR_CARRY + WATER_LEAD + WATER_STEP * (band - 1));
       }
 
       // A band's worth of dwell on the last of them before the pour is called
-      // finished, so the water is seen standing where it landed.
-      anim.schedule(after, WATER_LEAD + WATER_STEP * source.filled + WATER_SETTLE);
+      // finished, so the juice is seen standing where it landed.
+      anim.schedule(after, JAR_CARRY + WATER_LEAD + WATER_STEP * source.filled + WATER_SETTLE);
     }
 
     function pourLeft() {
@@ -2122,10 +2355,9 @@
       if (destroyed || state !== "pouring-b") return;
       state = "identify-collector";
       audio.stopWater();
-      pipes.get("b").classList.remove("is-flowing");
-      pipes.get("b").classList.add("is-used");
+      stations.get("b").classList.remove("is-pouring-out");
+      setPourInvite(null);
       lab.classList.remove("is-pouring");
-      setTapText("b", "Jar B is empty", "Jar B's tap is open and the jar is empty");
       lab.dataset.stage = "collect";
       setLabProgress(4);
       lockEntry(entries.get("collector"), false);
@@ -2190,8 +2422,9 @@
         tap.disabled = true;
         tap.classList.remove("is-open");
       });
-      setTapText("a", "Open the left tap", "Open Jar A's tap");
-      setTapText("b", "Open the right tap", "Open Jar B's tap");
+      // Both jars back on their own spots, neither glowing and neither tipped.
+      setPourInvite(null);
+      stations.forEach((station) => station.classList.remove("is-pouring-out"));
       pipes.forEach((pipe) => pipe.classList.remove("is-flowing", "is-used"));
       if (replayButton) replayButton.disabled = true;
       if (lessonNext) lessonNext.disabled = true;
