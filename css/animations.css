@@ -308,6 +308,25 @@
   to { opacity: 1; transform: scaleX(1); }
 }
 
+/* ======================================================= 6b. answer card =
+   The picture answer arrives as one unit, with its counted pieces following
+   just behind the panel so the explanation remains easy to read. */
+
+@keyframes scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes piece-in {
+  from { opacity: 0; transform: translateY(-7px) scale(0.78); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 /* ============================================================ 7. tank lab = */
 
 @keyframes tank-bubbles {
@@ -334,6 +353,13 @@
   0% { transform: scale(0.86); }
   55% { transform: scale(1.12); }
   100% { transform: scale(1); }
+}
+
+/* Return a digit visibly when a shared-pad input has reached its limit. */
+@keyframes tank-slot-full {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-4px); }
+  65% { transform: translateX(4px); }
 }
 
 @keyframes tank-pipe-flow {

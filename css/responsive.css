@@ -21,7 +21,9 @@
      7. picture quiz - one column
      8. pair quiz - smaller cards
      9. tank lab
-    10. chrome bands - short screens
+    10. tank equation
+    11. chrome bands - short screens
+    12. skip button - narrow screens
    ======================================================================== */
 
 /* ======================================= 1. slice quiz - side by side =====
@@ -321,6 +323,15 @@
     min-height: 48px;
   }
 
+  /* Keep the picture-answer explanation inside a short landscape viewport. */
+  .screen--picture-quiz .picture-lesson__title {
+    font-size: 22px;
+  }
+
+  .screen--picture-quiz .picture-lesson__art {
+    width: clamp(124px, 15vw, 200px);
+  }
+
 }
 
 /* ===================================== 7. picture quiz - one column ====== */
@@ -371,11 +382,42 @@
     grid-template-columns: var(--card-size);
     gap: 28px;
   }
+
+  /* On phones the answer reads from picture to counted pieces to fraction. */
+  .screen--picture-quiz .picture-lesson__stage {
+    flex-direction: column;
+    gap: clamp(8px, 1.6svh, 16px);
+  }
+
+  .screen--picture-quiz .picture-lesson__art {
+    width: min(168px, 42vw);
+  }
+
+  .screen--picture-quiz .picture-lesson__count {
+    width: min(330px, 100%);
+  }
 }
 
 @media (max-width: 430px) {
   .screen--picture-quiz .object-grid {
     --card-size: min(300px, 88vw);
+  }
+
+  .screen--picture-quiz .piece-tray {
+    --tray-gap: 3px;
+    padding: 5px 3px;
+  }
+
+  .screen--picture-quiz .lesson-piece {
+    width: min(13vw, 54px, calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count)));
+  }
+
+  .screen--picture-quiz .lesson-piece--outline {
+    width: min(11.5vw, 46px, calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count)));
+  }
+
+  .screen--picture-quiz .lesson-fraction-card {
+    width: 68px;
   }
 }
 
@@ -532,7 +574,8 @@
 
   .screen--tank-flow .tank-fraction-input input {
     height: 48px;
-    font-size: 28px;
+    /* Preserve the shared pad's multi-digit size ladder on phones. */
+    --slot-size: 28px;
   }
 
   /* One column, so the pad has the room to be pressed with a thumb.
@@ -542,6 +585,12 @@
      so one number resizes the whole pad. */
   .screen--tank-flow .tank-keypad {
     width: 196px;
+  }
+
+  /* The sprite frame keeps percentage insets; only its outer size and grip
+     change here, so the cropped keys retain their native aspect ratios. */
+  .screen--tank-flow .tank-keypad__grip {
+    height: 22px;
   }
 
   /* Step 3 keeps the two sources level with one another, shrinks only their
@@ -565,6 +614,42 @@
     top: 78%;
   }
 
+  /* The collector question uses the same centred JAR-and-answer composition
+     as the first question. Empty source jars leave the narrow board only for
+     this step; the completed composition below remains unchanged. */
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--a,
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--b {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--collector {
+    --tank-scale: 1;
+    left: 50%;
+    top: 48%;
+  }
+
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-entry-wrap--collector {
+    width: calc(100% - 24px);
+    left: 50%;
+    top: 76%;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  .screen--tank-flow .tank-answer-chip,
+  .screen--tank-flow .tank-collector-reading {
+    min-width: 58px;
+    min-height: 66px;
+    left: 76%;
+    padding: 4px 7px;
+    border-width: 3px;
+    border-radius: 15px;
+  }
+
+  .screen--tank-flow .tank-chip-fraction {
+    min-width: 30px;
+    font-size: 21px;
+  }
 
 
   /* The pipe canvas is a deep band here, so the middle of the horizontal run
@@ -629,6 +714,10 @@
     width: calc(100% - 18px) !important;
   }
 
+  .screen--tank-flow .tank-answer-chip,
+  .screen--tank-flow .tank-collector-reading {
+    left: 72%;
+  }
 }
 
 /* Very short portrait phones keep the full-size boxes and let the board
@@ -669,9 +758,98 @@
   .screen--tank-flow .tank-keypad {
     width: clamp(152px, 17vw, 184px);
   }
+
+  .screen--tank-flow .tank-keypad__grip {
+    height: clamp(15px, 2.2svh, 22px);
+  }
 }
 
-/* =================================== 10. chrome bands - short screens ====
+/* ====================================== 10. tank equation - narrow screens ==
+   Five columns form one visual sentence, so narrow screens scale the whole
+   equation instead of wrapping its terms onto separate lines. */
+
+@media (max-width: 700px) {
+  .game-shell[data-screen="tank-equation"] {
+    padding-inline: 10px;
+  }
+
+  .screen--tank-equation .equation-grid {
+    gap: 8px 2px;
+  }
+
+  .screen--tank-equation .equation-tank {
+    width: clamp(66px, 27vw, 122px);
+  }
+
+  .screen--tank-equation .equation-box {
+    min-width: clamp(39px, 11.8vw, 60px);
+    min-height: clamp(39px, 11.4vw, 56px);
+    padding-inline: 3px;
+    border-width: 3px;
+    border-radius: 13px;
+    font-size: clamp(22px, 6.5vw, 34px);
+  }
+
+  .screen--tank-equation .equation-fraction .equation-box:last-child {
+    box-shadow:
+      0 4px 0 var(--chip),
+      0 7px 0 var(--chip-soft),
+      2px 8px 0 rgba(79, 151, 194, 0.16);
+  }
+
+  .screen--tank-equation .equation-sum__terms {
+    font-size: clamp(16px, 4.8vw, 25px);
+  }
+
+  .screen--tank-equation .equation-sum__result {
+    font-size: clamp(22px, 6.5vw, 34px);
+  }
+
+  .screen--tank-equation .equation-fraction {
+    grid-template-rows: auto 5px auto;
+    gap: 4px;
+  }
+
+  .screen--tank-equation .equation-fraction__line {
+    height: 5px;
+  }
+
+  .screen--tank-equation .equation-sign {
+    font-size: clamp(17px, 5vw, 26px);
+  }
+
+  .screen--tank-equation .equation-cell--op-figure .equation-sign {
+    font-size: clamp(15px, 4.4vw, 22px);
+  }
+}
+
+/* Wide, short screens give height up from the JAR art before shrinking the
+   numbers that explain the equation. */
+@media (min-aspect-ratio: 1 / 1) and (max-height: 680px) {
+  .game-shell[data-screen="tank-equation"] {
+    padding-block: 8px;
+  }
+
+  .screen--tank-equation .equation-tank {
+    width: clamp(82px, min(16vw, 30svh), 208px);
+  }
+
+  .screen--tank-equation .equation-box {
+    min-height: clamp(38px, 7svh, 56px);
+    min-width: clamp(44px, 8.4svh, 68px);
+    font-size: clamp(24px, 5.4svh, 40px);
+  }
+
+  .screen--tank-equation .equation-sum__result {
+    font-size: clamp(24px, 5.4svh, 40px);
+  }
+
+  .screen--tank-equation .equation-sum__terms {
+    font-size: clamp(18px, 4svh, 29px);
+  }
+}
+
+/* =================================== 11. chrome bands - short screens ====
    The header and footer strips are one size across the whole game, so they
    are resized here in one place rather than per page. Both blocks set tokens
    only; every rule that reads them is in style.css section 6.
@@ -695,5 +873,19 @@
   :root {
     --chrome-gap: 6px;
     --action-pad-y: 7px;
+  }
+}
+
+/* ================================= 12. skip button - narrow screens ======
+   There is one global skip control. On a narrow phone it keeps the corner and
+   shortens only its visible label; the full aria-label remains unchanged. */
+
+@media (max-width: 420px) {
+  .skip-button {
+    padding: 6px 12px;
+  }
+
+  .skip-button__scope {
+    display: none;
   }
 }
