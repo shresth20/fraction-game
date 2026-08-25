@@ -21,7 +21,9 @@
      7. picture quiz - one column
      8. pair quiz - smaller cards
      9. tank lab
-    10. chrome bands - short screens
+    10. tank equation
+    11. chrome bands - short screens
+    12. skip button - narrow screens
    ======================================================================== */
 
 /* ======================================= 1. slice quiz - side by side =====
@@ -350,6 +352,15 @@
     min-height: 48px;
   }
 
+  /* The answer card gives up height where the board does, and in the same
+     order: the picture first, because the trays beside it are what is read. */
+  .screen--picture-quiz .picture-lesson__title {
+    font-size: 22px;
+  }
+
+  .screen--picture-quiz .picture-lesson__art {
+    width: clamp(124px, 15vw, 200px);
+  }
 }
 
 /* ===================================== 7. picture quiz - one column ====== */
@@ -375,6 +386,22 @@
     grid-template-columns: var(--card-size);
     gap: 28px;
   }
+
+  /* Three across will not fit a phone, so the answer card stacks - the
+     picture, then the pieces it is made of, then the fraction they add up to,
+     which is the order it is read in either way. */
+  .screen--picture-quiz .picture-lesson__stage {
+    flex-direction: column;
+    gap: clamp(8px, 1.6svh, 16px);
+  }
+
+  .screen--picture-quiz .picture-lesson__art {
+    width: min(168px, 42vw);
+  }
+
+  .screen--picture-quiz .picture-lesson__count {
+    width: min(330px, 100%);
+  }
 }
 
 @media (max-width: 430px) {
@@ -388,6 +415,23 @@
 
   .screen--picture-quiz .object-grid {
     --card-size: min(230px, 75vw);
+  }
+
+  .screen--picture-quiz .piece-tray {
+    --tray-gap: 3px;
+    padding: 5px 3px;
+  }
+
+  .screen--picture-quiz .lesson-piece {
+    width: min(13vw, 54px, calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count)));
+  }
+
+  .screen--picture-quiz .lesson-piece--outline {
+    width: min(11.5vw, 46px, calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count)));
+  }
+
+  .screen--picture-quiz .lesson-fraction-card {
+    width: 68px;
   }
 }
 
@@ -519,42 +563,42 @@
     font-size: 18px;
   }
 
-  /* One column, so a tank has the width to itself and can be read at arm's
-     length rather than sized down to sit beside its answer. */
+  /* One column, and the pad rests in the bottom right corner of it - so the
+     tank sits high and a shade smaller than the board could hold, because the
+     one thing that may never be covered on this page is the water the child is
+     being asked to count. The answer boxes take the corner opposite the pad. */
   .screen--tank-flow .tank-station {
     width: clamp(150px, 48vw, 200px);
   }
 
-  /* Step 1: the tank above, its answer below. */
+  /* Step 1: the tank up top, its answer below and to the left of the pad. */
   .screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-station--a {
-    --tank-scale: 1;
-    left: 50%;
-    top: 31%;
+    --tank-scale: 0.8;
+    left: 42%;
+    top: 24%;
   }
 
   .screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-entry-wrap--a {
-    width: calc(100% - 24px);
-    left: 50%;
+    left: 24%;
     top: 76%;
   }
 
   /* Step 2: the solved first tank takes the left, the live second tank the
      right, and the answer they are both about sits below the two. */
   .screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--a {
-    --tank-scale: 0.58;
-    left: 21%;
-    top: 30%;
+    --tank-scale: 0.56;
+    left: 18%;
+    top: 26%;
   }
 
   .screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--b {
-    --tank-scale: 0.74;
-    left: 68%;
-    top: 30%;
+    --tank-scale: 0.7;
+    left: 62%;
+    top: 26%;
   }
 
   .screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-entry-wrap--b {
-    width: calc(100% - 24px);
-    left: 50%;
+    left: 24%;
     top: 76%;
   }
 
@@ -568,25 +612,37 @@
 
   .screen--tank-flow .tank-fraction-input input {
     height: 48px;
-    font-size: 28px;
+    /* The ladder rather than the size, so a two- or three-figure number is
+       still set down a step smaller in a box this narrow. */
+    --slot-size: 28px;
   }
 
-  /* One column, so the pad has the room to be pressed with a thumb.
-     Sized against the tank above it rather than the viewport: what is left
-     under a full-size tank is what the pad gets. */
+  /* The pad floats over a one-column board here, so it is sized against the
+     screen it is set down on: wide enough for a thumb, narrow enough to leave
+     the tank and the two boxes readable behind and beside it. */
   .screen--tank-flow .tank-keypad {
-    width: 196px;
-    gap: 8px;
-    padding: 10px;
+    width: 208px;
+    gap: 7px;
+    padding: 9px;
+    border-radius: 19px;
   }
 
   .screen--tank-flow .tank-key {
-    height: 48px;
-    font-size: 29px;
+    height: 50px;
+    font-size: 30px;
   }
 
   .screen--tank-flow .tank-key--erase {
-    font-size: 24px;
+    font-size: 25px;
+  }
+
+  .screen--tank-flow .tank-key--enter {
+    height: 46px;
+    font-size: 22px;
+  }
+
+  .screen--tank-flow .tank-keypad__grip {
+    height: 22px;
   }
 
   /* Step 3 keeps the two sources level with one another, shrinks only their
@@ -608,6 +664,41 @@
   .screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--collector {
     --tank-scale: 0.62;
     top: 78%;
+  }
+
+  /* Step 4 on a phone. Three tanks and a number pad will not stack in one
+     column, and of the four things on the board the two empty sources are the
+     two the question is not about - so here they go, and the collecting tank
+     is asked about in exactly the layout the first tank was: the tank above,
+     its answer below.
+
+     Nothing is lost by their going. The fractions that were on them are the
+     two halves of the sum, and the sum is written out in full on the screen
+     after this one, with all three tanks standing in it. */
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--a,
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--b,
+  .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--a,
+  .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--b {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--collector {
+    --tank-scale: 0.8;
+    left: 42%;
+    top: 24%;
+  }
+
+  /* Answered, so the pad has gone and the tank has the column to itself again. */
+  .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--collector {
+    --tank-scale: 1;
+    left: 50%;
+    top: 31%;
+  }
+
+  .screen--tank-flow .tank-lab[data-stage="collect"] .tank-entry-wrap--collector {
+    left: 24%;
+    top: 76%;
   }
 
   .screen--tank-flow .tank-answer-chip,
@@ -645,48 +736,20 @@
   }
 
   .screen--tank-flow .pipe-branch {
-    --pipe: 20px;
-  }
-
-  /* At completion the now-empty sources step up and back, leaving the filled
-     collector as the largest thing on the board and a clear lane between it
-     and the sum in the panel below. */
-  .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--a,
-  .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--b {
-    --tank-scale: 0.44;
-    top: 24%;
-  }
-
-  .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--collector {
-    --tank-scale: 0.58;
-    top: 74%;
-  }
-
-  .screen--tank-flow .tank-lab[data-stage="complete"] .tank-valve {
-    opacity: 0;
-    visibility: hidden;
+    --pipe: 16px;
   }
 
   /* One column, so the pipes cross most of the board rather than a thin band
      of it: the canvas is stretched over the whole run from the tank bases down
-     into the collecting tank. The two stages place their tanks differently, so
-     they get an edge pair each. */
+     into the collecting tank. There is one pair of edges rather than two,
+     because there is one stage with pipes on it. */
   .screen--tank-flow .tank-lab[data-stage="combine"] .pipe-network {
     top: 35.8%;
     height: 35.2%;
   }
-
-  .screen--tank-flow .tank-lab[data-stage="complete"] .pipe-network {
-    top: 31.5%;
-    height: 36%;
-  }
 }
 
 @media (max-width: 430px) {
-  .screen--tank-flow .tank-entry-wrap {
-    width: calc(100% - 18px) !important;
-  }
-
   .screen--tank-flow .tank-answer-chip,
   .screen--tank-flow .tank-collector-reading {
     left: 72%;
@@ -727,30 +790,135 @@
     width: clamp(134px, min(19.5vw, 33svh), 198px);
   }
 
-  .screen--tank-flow .tank-entry-wrap {
-    width: clamp(238px, 26vw, 298px);
-  }
-
   .screen--tank-flow .tank-fraction-input input {
     height: 42px;
   }
 
   /* Height is what is running out here, so the pad loses row height rather
-     than the two boxes losing theirs. */
+     than the two boxes losing theirs - and it narrows in step, because a short
+     key on a wide tile stops reading as a key at all. */
   .screen--tank-flow .tank-keypad {
-    width: clamp(152px, 17vw, 184px);
+    width: clamp(152px, 16vw, 188px);
     gap: 6px;
-    padding: 9px;
+    padding: 8px;
   }
 
   .screen--tank-flow .tank-key {
-    height: clamp(33px, 4.9svh, 44px);
-    font-size: clamp(20px, 3.4svh, 27px);
+    height: clamp(36px, 5.4svh, 48px);
+    font-size: clamp(22px, 3.8svh, 30px);
   }
 
+  .screen--tank-flow .tank-key--enter {
+    height: clamp(32px, 4.6svh, 42px);
+    font-size: clamp(17px, 2.7svh, 22px);
+  }
+
+  .screen--tank-flow .tank-keypad__grip {
+    height: clamp(15px, 2.2svh, 22px);
+  }
 }
 
-/* =================================== 10. chrome bands - short screens ====
+/* ====================================== 10. tank equation - narrow screens ==
+   Five columns of a sentence do not narrow into fewer columns: a sum broken
+   over two lines is not a sum any more. So nothing here rewraps - the whole of
+   it is drawn smaller, in step, so that a fraction is still directly under the
+   tank it reads however little room there is.
+
+   The board is in style.css section 11.
+   ======================================================================== */
+
+@media (max-width: 700px) {
+  .game-shell[data-screen="tank-equation"] {
+    padding-inline: 10px;
+  }
+
+  /* No banner to resize on this page - see the note at the top of section 11
+     in style.css - so the narrow screen spends all of its height on the
+     sentence itself. */
+
+  .screen--tank-equation .equation-grid {
+    gap: 8px 2px;
+  }
+
+  .screen--tank-equation .equation-tank {
+    width: clamp(66px, 27vw, 122px);
+  }
+
+  .screen--tank-equation .equation-box {
+    min-width: clamp(39px, 11.8vw, 60px);
+    min-height: clamp(39px, 11.4vw, 56px);
+    padding-inline: 3px;
+    border-width: 3px;
+    border-radius: 13px;
+    font-size: clamp(22px, 6.5vw, 34px);
+  }
+
+  /* The stack of bands under a chip is trimmed with everything else, or it
+     costs more of the height here than the numeral standing over it. */
+  .screen--tank-equation .equation-fraction .equation-box:last-child {
+    box-shadow:
+      0 4px 0 var(--chip),
+      0 7px 0 var(--chip-soft),
+      2px 8px 0 rgba(79, 151, 194, 0.16);
+  }
+
+  .screen--tank-equation .equation-sum__terms {
+    font-size: clamp(16px, 4.8vw, 25px);
+  }
+
+  .screen--tank-equation .equation-sum__result {
+    font-size: clamp(22px, 6.5vw, 34px);
+  }
+
+  .screen--tank-equation .equation-fraction {
+    grid-template-rows: auto 5px auto;
+    gap: 4px;
+  }
+
+  .screen--tank-equation .equation-fraction__line {
+    height: 5px;
+  }
+
+  .screen--tank-equation .equation-sign {
+    font-size: clamp(17px, 5vw, 26px);
+  }
+
+  .screen--tank-equation .equation-cell--op-figure .equation-sign {
+    font-size: clamp(15px, 4.4vw, 22px);
+  }
+}
+
+/* Wide and short: height is what is short, so the tanks give it up and the
+   figures under them keep their size - the numbers are what is being read. */
+@media (min-aspect-ratio: 1 / 1) and (max-height: 680px) {
+  .game-shell[data-screen="tank-equation"] {
+    padding-block: 8px;
+  }
+
+  .screen--tank-equation .equation-tank {
+    width: clamp(82px, min(16vw, 30svh), 208px);
+  }
+
+  /* Both sides of a chip come off the height here, not just its depth: a box
+     that keeps its full width while losing its height stops reading as one of
+     this game's little square cards. */
+  .screen--tank-equation .equation-box {
+    min-height: clamp(38px, 7svh, 56px);
+    min-width: clamp(44px, 8.4svh, 68px);
+    font-size: clamp(24px, 5.4svh, 40px);
+  }
+
+  .screen--tank-equation .equation-sum__result {
+    font-size: clamp(24px, 5.4svh, 40px);
+  }
+
+  .screen--tank-equation .equation-sum__terms {
+    font-size: clamp(18px, 4svh, 29px);
+  }
+}
+
+
+/* =================================== 11. chrome bands - short screens ====
    The header and footer strips are one size across the whole game, so they
    are resized here in one place rather than per page. Both blocks set tokens
    only; every rule that reads them is in style.css section 6.
@@ -774,5 +942,24 @@
   :root {
     --chrome-gap: 6px;
     --action-pad-y: 7px;
+  }
+}
+
+/* ================================= 12. skip button - narrow screens ======
+   The button is pinned to the bottom-right corner of the viewport and the way
+   on is centred in the footer strip, so on a narrow phone the two would meet
+   in the middle. It gives up the word "section" and some of its padding
+   rather than the corner - the corner is the point of it. The button's
+   aria-label carries the full wording either way, so what is read out does
+   not change with the width of the screen.
+   ======================================================================== */
+
+@media (max-width: 420px) {
+  .skip-button {
+    padding: 6px 12px;
+  }
+
+  .skip-button__scope {
+    display: none;
   }
 }

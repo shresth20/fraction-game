@@ -60,13 +60,25 @@
          two clouds stay put behind whichever page that is.
 
          Every page is the same three bands - a header holding the progress
-         bar, the board, and a footer holding Skip section and the way on - so
-         all three are built with the page rather than mounted here. See the
-         page structure block in js/pages.js. -->
+         bar, the board, and a footer holding the way on - so all three are
+         built with the page rather than mounted here. See the page structure
+         block in js/pages.js. -->
     <main class="game-shell" data-shell data-screen-root aria-label="Fractions game">
       <div class="sky-decoration sky-decoration--one" aria-hidden="true"></div>
       <div class="sky-decoration sky-decoration--two" aria-hidden="true"></div>
     </main>
+
+    <!-- Skip section. Fixed to the bottom-right corner of the viewport and
+         mounted once, outside the shell, so it stands in exactly the same
+         place on every screen. Page boards are not all the same width, so a
+         button sitting in a page's own footer strip lands somewhere slightly
+         different on each page type; this one cannot. app.js unhides it once
+         the game has started and hides it again on the last section, where
+         there is nothing left to skip. -->
+    <button class="skip-button" type="button" data-skip hidden aria-label="Skip section">
+      Skip <span class="skip-button__scope">section</span>
+      <span aria-hidden="true">&raquo;</span>
+    </button>
 
     <!-- Reward layers. Fixed to the viewport and mounted once, so a celebration
          is never clipped by the page that earned it. -->

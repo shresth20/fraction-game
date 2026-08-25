@@ -25,7 +25,11 @@ window.GamePages = (function buildPages() {
      every fraction. Nothing here is shown on screen.
      ---------------------------------------------------------------------- */
 
-  const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  // Up to fifteen, because section 4 runs to fifteenths.
+  const NUMBER_WORDS = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven",
+    "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+  ];
   const DENOMINATOR_WORDS = {
     2: "halves",
     3: "thirds",
@@ -35,15 +39,27 @@ window.GamePages = (function buildPages() {
     7: "sevenths",
     8: "eighths",
     9: "ninths",
+    10: "tenths",
+    11: "elevenths",
+    12: "twelfths",
+    13: "thirteenths",
+    14: "fourteenths",
+    15: "fifteenths",
   };
 
-  // The four card accents, in the order options and pictures are laid out.
-  const ACCENT_COLORS = ["cyan", "pink", "green", "purple"];
+  /* The four card accents, in the order options and pictures are laid out.
+
+     Red and green are not in this list and never will be: those two colours
+     are the game's verdict, and a card that is already wearing one of them
+     cannot be marked with it. So the decorative accents are drawn from the
+     rest of the wheel - cyan, amber, indigo, violet - and a right or a wrong
+     answer is the only thing on a board that ever turns green or red. */
+  const ACCENT_COLORS = ["cyan", "amber", "indigo", "violet"];
 
   // Section 3's boards run to six cards, so they carry a list of their own -
   // taken modulo its length, so a six-card board gets a colour each rather
-  // than running off the end of the four above.
-  const PAIR_ACCENT_COLORS = ["cyan", "pink", "green", "purple", "orange", "blue"];
+  // than running off the end of the four above. Same rule: no verdict colours.
+  const PAIR_ACCENT_COLORS = ["cyan", "amber", "indigo", "violet", "orange", "blue"];
 
   function numberWord(value) {
     return NUMBER_WORDS[value] || String(value);
@@ -303,7 +319,7 @@ window.GamePages = (function buildPages() {
 
        page-header   the progress bar, and nothing else
        page-body     the board - the only part a page type writes for itself
-       page-footer   Skip section on the left, the way on in the middle
+       page-footer   the way on, centred
 
      The two chrome bands are held open whether their contents are showing or
      not - their heights are the tokens in style.css section 1 - so the board
@@ -326,13 +342,7 @@ window.GamePages = (function buildPages() {
     return `<header class="page-header">${progressMarkup(page)}</header>`;
   }
 
-  /* Skip is mounted on every page but starts hidden: app.js is the only thing
-     that knows whether a section follows this one, and it unhides the button
-     on arrival. It stands to the left of the way on rather than beside it -
-     one primary action in the middle of the strip, the quiet way past the
-     section off to the side, so the two never read as a pair of choices.
-
-     One way on, and only one. While a page still follows, a finished level
+  /* One way on, and only one. While a page still follows, a finished level
      hands the child forward; only the last one, with nowhere to go, offers the
      board over again. Both buttons are the same size - see the action tokens -
      so which one a level ends at cannot change the depth of the strip. */
@@ -346,9 +356,6 @@ window.GamePages = (function buildPages() {
 
     return `
       <footer class="page-footer">
-        <button class="skip-button" type="button" data-skip hidden>
-          Skip section <span aria-hidden="true">&raquo;</span>
-        </button>
         ${wayOn}
       </footer>
     `;
@@ -560,6 +567,50 @@ window.GamePages = (function buildPages() {
     `;
   }
 
+  /* The card a wrong picture is answered with, and it is empty: which picture
+     was tapped is not known until one is, so the board is built with the frame
+     and app.js fills it in. See the answer card block below for what goes in
+     the trays.
+
+     A pop-up over the board rather than a page of its own. It says one thing -
+     this is the picture, these are its pieces, this is the fraction - and there
+     is nothing to work through, so it does not need the screen and the board
+     does not need putting away: it stands over it, and the board is still there
+     behind it, one picture lighter, when it goes. */
+  function pictureLessonMarkup() {
+    return `
+      <div class="picture-lesson" data-picture-lesson aria-hidden="true">
+        <div
+          class="picture-lesson__panel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="picture-lesson-title"
+          data-lesson-panel
+        >
+          <h2 class="picture-lesson__title" id="picture-lesson-title" data-lesson-title>The pieces</h2>
+
+          <div class="picture-lesson__stage">
+            <div class="picture-lesson__art" data-lesson-art aria-hidden="true"></div>
+
+            <div class="picture-lesson__count">
+              <div class="piece-tray piece-tray--filled" data-numerator-tray></div>
+              <div class="lesson-divider" aria-hidden="true"></div>
+              <div class="piece-tray piece-tray--all" data-denominator-tray></div>
+            </div>
+
+            <div class="lesson-fraction-card" data-lesson-card>
+              <span class="lesson-fraction-card__top" data-lesson-card-top></span>
+              <span class="lesson-fraction-card__line" aria-hidden="true"></span>
+              <span class="lesson-fraction-card__bottom" data-lesson-card-bottom></span>
+            </div>
+          </div>
+
+          <button class="lesson-done" type="button" data-lesson-done disabled>Got it</button>
+        </div>
+      </div>
+    `;
+  }
+
   function pictureQuizMarkup(page) {
     const [top, bottom] = page.target.split("/");
 
@@ -585,6 +636,8 @@ window.GamePages = (function buildPages() {
         <span class="feedback-panel__icon" data-feedback-icon aria-hidden="true"></span>
         <p data-feedback></p>
       </div>
+
+      ${pictureLessonMarkup()}
     `
     );
   }
@@ -655,10 +708,11 @@ window.GamePages = (function buildPages() {
   }
 
   /* -------------------------------------------------------- tank lab art --
-     Section 4 needs one tank shell that can be reused at three different
-     water levels. The frame is SVG rather than a bitmap so it stays crisp as
-     the board rearranges itself, while the four water bands remain separate
-     DOM nodes for the controller to drain and fill one equal part at a time.
+     Section 4 needs one tank shell that can be reused at any water level, and
+     cut into any number of equal parts - its five runs go from fourths to
+     fifteenths. The frame is SVG rather than a bitmap so it stays crisp as the
+     board rearranges itself, while the water bands remain separate DOM nodes
+     for the controller to drain and fill one equal part at a time.
 
      The tank is the whole of a station: no name plate above it and no state
      chip beside it. Which tank is being asked about is said by the prompt
@@ -679,35 +733,342 @@ window.GamePages = (function buildPages() {
     `;
   }
 
-  /* One band per equal part, bottom-most first, each one the same 64 units
-     deep. Band 1 rests on the floor of the glass and every boundary between
-     two bands falls on a rib, so the water level and the equal parts the child
-     is counting can never disagree. */
+  /* ------------------------------------------------------- the tank shape --
+     The tank is the moulded plastic water tank of a rooftop: a barrel of
+     stacked rings with a ribbed screw cap on its neck.
+
+     Two rules draw the whole of it. The first is that every horizontal circle
+     on a cylinder seen from this angle projects to an ellipse of the same
+     half-height, so one number - `ry` - draws the top rim, every rib and the
+     floor, and none of them can disagree with any of the others. The second is
+     that a ring bows out at its middle and comes back in at the rib, which is
+     what makes the tank read as rings stacked up rather than as one tube with
+     lines drawn across it.
+
+     The ring count is the tank's own denominator, so a rib is never anywhere
+     but on the boundary between two water bands: the shape a child counts and
+     the shape the water stands in are the same shape.
+
+     Above the barrel the tank draws in a little and turns over into the top
+     rim - a shoulder, not a corner. It is the one place two arcs would
+     otherwise meet at an angle, and a moulded tank has no angles.
+
+     All of it is written against the viewBox in `tankMarkup`. -------------- */
+
+  const TANK = {
+    cx: 120,
+    left: 40,
+    right: 200,
+    /* The barrel: the ribbed part, and all the water ever stands in. */
+    barrelTop: 80,
+    floorY: 240,
+    ry: 17,
+    /* The control offset of a ring's bow. The wall itself bows out half of
+       this, so the widest of the tank is 4 either side of the wall. */
+    bulge: 8,
+    /* The top rim, drawn in from the barrel and joined to it by the shoulder.
+       The shoulder is kept shallow on purpose: everything above the topmost rib
+       is read as part of the topmost equal part, so the deeper the shoulder the
+       less that part looks like the equal of the three under it. */
+    rimY: 70,
+    rimInset: 9,
+    rimRy: 15,
+    innerLeft: 46,
+    innerRight: 194,
+    innerRy: 15,
+  };
+
+  function ringDepth(rings) {
+    return (TANK.floorY - TANK.barrelTop) / rings;
+  }
+
+  /* How deeply a ring is allowed to bow, and it is a question the tank could
+     ignore while every tank in the game was cut into four. The bulge of the
+     wall, the sag of a rib and the seam under it were all sized against a
+     forty-pixel band; a tank cut into fifteen has bands a quarter of that, and
+     drawn with the same numbers its ribs sag past the band below them and the
+     barrel reads as a stack of overlapping ellipses rather than as equal
+     parts.
+
+     So each of them is also capped at a fraction of the band's own depth. The
+     fractions are chosen so that a four-band tank hits the original constants
+     exactly - it is drawn as it always was - and a tank cut finer is drawn
+     shallower rather than muddled. The tank's own ends, its floor and its rim,
+     are not ring boundaries and keep their full curve at every denominator. */
+  function ringCurve(rings) {
+    const depth = ringDepth(rings);
+    return {
+      depth,
+      bulge: Math.min(TANK.bulge, depth * 0.2),
+      ry: Math.min(TANK.ry, depth * 0.45),
+      innerRy: Math.min(TANK.innerRy, depth * 0.45),
+      seam: Math.min(10, depth * 0.25),
+    };
+  }
+
+  /* One half of a barrel ellipse, as a quadratic segment: the apex falls `sag`
+     below the two ends it is drawn between, so a positive sag is the near side
+     of the ring and a negative sag the far side. */
+  function ringArc(fromX, toX, y, sag) {
+    return `Q${(fromX + toX) / 2} ${y + sag * 2} ${toX} ${y}`;
+  }
+
+  /* One wall of the barrel, ring by ring: out at the middle of a ring, back in
+     at the rib. `bulge` is signed - which way is away from the tank - and the
+     run may be written upwards as well as down, so the same wall serves the
+     left side of a path and the right side of it. */
+  function barrelWall(x, fromY, toY, rings, bulge) {
+    const step = (toY - fromY) / rings;
+    return Array.from({ length: rings }, (unused, index) => {
+      const middle = fromY + step * (index + 0.5);
+      const end = fromY + step * (index + 1);
+      return `Q${x + bulge} ${middle} ${x} ${end}`;
+    }).join(" ");
+  }
+
+  /* The silhouette: the shoulder up over the far side of the top rim, the two
+     barrel walls, and the near side of the floor. It is used twice over - as
+     the fill and as the ink line drawn last of all - so it is written once
+     here. */
+  function tankSilhouette(rings) {
+    const { left, right, barrelTop, floorY, ry, rimY, rimInset, rimRy } = TANK;
+    const { bulge } = ringCurve(rings);
+    return [
+      `M${left} ${barrelTop}`,
+      `Q${left} ${rimY} ${left + rimInset} ${rimY}`,
+      ringArc(left + rimInset, right - rimInset, rimY, -rimRy),
+      `Q${right} ${rimY} ${right} ${barrelTop}`,
+      barrelWall(right, barrelTop, floorY, rings, bulge),
+      ringArc(right, left, floorY, ry),
+      barrelWall(left, floorY, barrelTop, rings, -bulge),
+      "Z",
+    ].join(" ");
+  }
+
+  /* The top of the tank: the whole rim ellipse, far side and near side closed
+     into a lens. It is the one face of the tank turned towards the sky, and the
+     neck stands in the middle of it. */
+  function tankTopFace() {
+    const { rimY, rimInset, rimRy, left, right } = TANK;
+    const from = left + rimInset;
+    const to = right - rimInset;
+    return [
+      `M${from} ${rimY}`,
+      ringArc(from, to, rimY, -rimRy),
+      ringArc(to, from, rimY, rimRy),
+      "Z",
+    ].join(" ");
+  }
+
+  /* The near side of the rim, on its own: the line that turns a flat panel into
+     a barrel, and the line the water is never allowed above. */
+  function tankRim() {
+    const { rimY, rimInset, rimRy, left, right } = TANK;
+    const from = left + rimInset;
+    const to = right - rimInset;
+    return `M${from} ${rimY} ${ringArc(from, to, rimY, rimRy)}`;
+  }
+
+  /* Inside the wall of the plastic - all the water is ever allowed to stand
+     in. Held a little clear of the silhouette at every edge, so the ink line
+     round the tank is never painted over by the water behind it, and cut off
+     under the rim, so the headspace of a full tank stays headspace. */
+  function tankInnerBody(rings) {
+    const { innerLeft, innerRight, barrelTop, floorY, innerRy } = TANK;
+    const { bulge } = ringCurve(rings);
+    const top = barrelTop - 4;
+    const floor = floorY - 4;
+    return [
+      `M${innerLeft} ${top}`,
+      ringArc(innerLeft, innerRight, top, innerRy),
+      barrelWall(innerRight, top, floor, rings, bulge),
+      ringArc(innerRight, innerLeft, floor, innerRy),
+      barrelWall(innerLeft, floor, top, rings, -bulge),
+      "Z",
+    ].join(" ");
+  }
+
+  function compactFractionMarkup(top, bottom, className = "tank-fraction") {
+    return `
+      <span class="${className}" aria-label="${fractionWords(top, bottom)}">
+        <span>${top}</span>
+        <span class="${className}__line" aria-hidden="true"></span>
+        <span>${bottom}</span>
+      </span>
+    `;
+  }
+
+  /* One band per equal part, bottom-most first, each one exactly one ring of
+     the barrel deep. Band 1 rests on the floor and every boundary between two
+     bands falls on a rib, so the water level and the equal parts the child is
+     counting can never disagree.
+
+     A band is not a rectangle: it takes the bow of the ring it fills, and its
+     top and its bottom are both the near side of an ellipse - which is what
+     makes the surface of the water read as a surface rather than as a line.
+     The `__wave` over it closes that near side into the whole ellipse, the
+     oval a child looking down into a tank sees. */
   function tankWaterBands(tank) {
+    const { cx, innerLeft, innerRight, floorY } = TANK;
+    const { depth, innerRy, bulge } = ringCurve(tank.total);
+    // How much of the band the decoration inside it is allowed to take. A
+    // fifteenth of a tank is a quarter as deep as a fourth of one, so the
+    // shine, the bubbles and their radii are written as fractions of the band
+    // rather than as the pixel offsets a four-band tank could afford.
+    const room = Math.min(1, depth / 40);
+
     return Array.from({ length: tank.total }, (unused, offset) => {
       const band = offset + 1;
-      const y = 232 - offset * 64;
+      const top = floorY - (offset + 1) * depth;
+      const base = top + depth;
       const filledClass = band <= tank.filled ? " is-filled" : "";
+      // The waterline: the one filled band with nothing filled above it, and
+      // the only one that wears a real surface. Which band that is changes as
+      // a tank fills or drains, so app.js moves this class with the water -
+      // see setTankFill.
+      const topClass = band === tank.filled ? " is-top" : "";
+      const body = [
+        `M${innerLeft} ${top}`,
+        ringArc(innerLeft, innerRight, top, innerRy),
+        barrelWall(innerRight, top, base, 1, bulge),
+        ringArc(innerRight, innerLeft, base, innerRy),
+        barrelWall(innerLeft, base, top, 1, -bulge),
+        "Z",
+      ].join(" ");
+      const surface = [
+        `M${innerLeft} ${top}`,
+        ringArc(innerLeft, innerRight, top, innerRy),
+        ringArc(innerRight, innerLeft, top, -innerRy),
+        "Z",
+      ].join(" ");
+      const surfaceEdge = `M${innerLeft + 5} ${top + 1} ${ringArc(innerLeft + 5, innerRight - 5, top + 1, Math.max(1.5, innerRy - 2))}`;
+      const caustics = [
+        `M${innerLeft + 25} ${top + depth * 0.62}`,
+        `Q${cx - 35} ${top + depth * 0.46} ${cx - 9} ${top + depth * 0.61}`,
+        `T${cx + 37} ${top + depth * 0.55}`,
+        `M${cx + 4} ${top + depth * 0.78}`,
+        `Q${cx + 28} ${top + depth * 0.64} ${innerRight - 20} ${top + depth * 0.74}`,
+      ].join(" ");
+      const shine = `M${innerLeft + 18} ${top + depth * 0.225} Q${innerLeft + 12} ${top + depth * 0.52} ${innerLeft + 22} ${base - depth * 0.2}`;
       const bubbles = band % 2
-        ? `<circle cx="73" cy="${y + 38}" r="4" /><circle cx="139" cy="${y + 26}" r="3" />`
-        : `<circle cx="103" cy="${y + 34}" r="3.5" /><circle cx="151" cy="${y + 46}" r="2.5" />`;
+        ? `<circle cx="${cx - 31}" cy="${top + depth * 0.675}" r="${round(2.4 * room)}" /><circle cx="${cx + 29}" cy="${top + depth * 0.425}" r="${round(1.7 * room)}" />`
+        : `<circle cx="${cx - 12}" cy="${top + depth * 0.6}" r="${round(2.1 * room)}" /><circle cx="${cx + 35}" cy="${top + depth * 0.725}" r="${round(1.5 * room)}" />`;
 
       return `
-        <g class="tank-water-band tank-water-band--${band}${filledClass}" data-water-band="${band}">
-          <rect class="tank-water-band__body" x="42" y="${y}" width="136" height="64" />
-          <path class="tank-water-band__wave" d="M42 ${y + 5} Q76 ${y - 2} 110 ${y + 5} T178 ${y + 5} V${y + 15} H42Z" />
+        <g class="tank-water-band tank-water-band--${band}${filledClass}${topClass}" data-water-band="${band}">
+          <path class="tank-water-band__body" d="${body}" fill="url(#${tank.id}-water)" />
+          <path class="tank-water-band__wave" d="${surface}" fill="url(#${tank.id}-water-surface)" />
+          <path class="tank-water-band__surface-edge" d="${surfaceEdge}" />
+          <path class="tank-water-band__caustics" d="${caustics}" />
+          <path class="tank-water-band__shine" d="${shine}" />
           <g class="tank-water-band__bubbles">${bubbles}</g>
         </g>
       `;
     }).join("");
   }
 
+  /* The ribs, and the seam under each of them. A rib is the boundary between
+     two equal parts and is drawn as heavily as the outline it crosses; a seam
+     is the shallower second line the moulding leaves just under the rib, and is
+     drawn as lightly as it can be and still be there. */
+  function tankRibsMarkup(rings) {
+    const { left, right, floorY } = TANK;
+    const { depth, ry, seam } = ringCurve(rings);
+    const boundaries = Array.from({ length: rings - 1 }, (unused, index) => floorY - (index + 1) * depth);
+
+    return `
+      <g class="tank-ribs">
+        ${boundaries
+          .map((y) => `<path d="M${left} ${y} ${ringArc(left, right, y, ry)}" />`)
+          .join("")}
+      </g>
+      <g class="tank-seams">
+        ${boundaries
+          .map((y) => `<path d="M${left + 6} ${y + seam} ${ringArc(left + 6, right - 6, y + seam, ry)}" />`)
+          .join("")}
+      </g>
+    `;
+  }
+
+  /* The neck and its cap: a collar moulded into the top face, a short cylinder
+     standing on it, and the ring of grip ridges round that cylinder. The cap is
+     the one part of the tank that is not about fractions, and it is here for one
+     reason - it is what says, before a word of the banner is read, that this is
+     a water tank and not a jar. */
+  function tankCapMarkup(tank) {
+    const { cx } = TANK;
+    const capHalf = 34;
+    const capLeft = cx - capHalf;
+    const capRight = cx + capHalf;
+    const capRy = 7;
+    const baseY = 70;
+    const lidY = 44;
+    const ridges = Array.from({ length: 7 }, (unused, step) => `<path d="M${capLeft + 7 + step * 9} 54V64" />`).join("");
+
+    const shell = [
+      `M${capLeft} ${lidY}`,
+      ringArc(capLeft, capRight, lidY, -capRy),
+      `L${capRight} ${baseY}`,
+      ringArc(capRight, capLeft, baseY, capRy),
+      "Z",
+    ].join(" ");
+    const lid = [
+      `M${capLeft} ${lidY}`,
+      ringArc(capLeft, capRight, lidY, -capRy),
+      ringArc(capRight, capLeft, lidY, capRy),
+      "Z",
+    ].join(" ");
+
+    return `
+      <g class="tank-cap">
+        <path class="tank-cap__collar" d="M${capLeft - 9} 73 ${ringArc(capLeft - 9, capRight + 9, 73, 9)}" />
+        <path class="tank-cap__body" d="${shell}" fill="url(#${tank.id}-cap)" />
+        <path class="tank-cap__lid" d="${lid}" fill="url(#${tank.id}-lid)" />
+        <g class="tank-cap__ridges">${ridges}</g>
+        <path class="tank-cap__outline" d="${shell}" />
+      </g>
+    `;
+  }
+
+  /* The label a tank wears, and there are three answers to it. A source tank
+     carries the fraction it was answered with, once it has been earned. The
+     collecting tank carries a reading of its own - but it too is hidden until
+     it has been earned, because what is standing in the collecting tank is the
+     question the last step of the lab asks. And a tank on the sum screen wears
+     nothing at all: its fraction is written under it, in the equation. */
+  function tankChipMarkup(tank, role) {
+    if (role === "still") return "";
+    if (role === "collector") {
+      return `
+        <div class="tank-collector-reading" data-collector-reading aria-hidden="true">
+          ${compactFractionMarkup(tank.filled, tank.total, "tank-chip-fraction")}
+        </div>
+      `;
+    }
+    return `
+      <div class="tank-answer-chip" data-answer-chip="${tank.id}" aria-hidden="true">
+        ${compactFractionMarkup(tank.filled, tank.total, "tank-chip-fraction")}
+      </div>
+    `;
+  }
+
   function tankMarkup(tank, role) {
     const titleId = `${tank.id}-tank-title`;
     const descriptionId = `${tank.id}-tank-description`;
+    // One section is filled; two sections are. app.js says it the same way when
+    // it rewrites this line as a tank drains - see filledDescription.
     const filledWords = tank.filled
-      ? `${numberWord(tank.filled)} of its ${numberWord(tank.total)} equal sections are filled`
+      ? `${numberWord(tank.filled)} of its ${numberWord(tank.total)} equal sections ${tank.filled === 1 ? "is" : "are"} filled`
       : `all ${numberWord(tank.total)} equal sections are empty`;
+    const silhouette = tankSilhouette(tank.total);
+    const innerBody = tankInnerBody(tank.total);
+    const spoken = `${tank.label}. A water tank divided into ${numberWord(tank.total)} equal sections; ${filledWords}.`;
+    /* A picture of a tank rather than a tank being worked on: named by an
+       attribute, so the browser has no `<title>` to draw a tooltip out of over
+       whatever is standing underneath it. */
+    const labelling = role === "still"
+      ? `aria-label="${spoken}"`
+      : `aria-labelledby="${titleId} ${descriptionId}"`;
 
     return `
       <article
@@ -716,73 +1077,103 @@ window.GamePages = (function buildPages() {
         data-fill="${tank.filled}"
       >
         <div class="tank-unit__art">
-          <svg class="tank-visual" viewBox="0 20 220 310" role="img" aria-labelledby="${titleId} ${descriptionId}">
-            <title id="${titleId}">${tank.label}</title>
-            <desc id="${descriptionId}" data-tank-description="${tank.id}">A glass tank divided into ${numberWord(tank.total)} equal sections; ${filledWords}.</desc>
+          <svg class="tank-visual" viewBox="20 24 200 260" role="img" ${labelling}>
+            ${role === "still" ? "" : `
+              <title id="${titleId}">${tank.label}</title>
+              <desc id="${descriptionId}" data-tank-description="${tank.id}">A water tank divided into ${numberWord(tank.total)} equal sections; ${filledWords}.</desc>
+            `}
             <defs>
-              <linearGradient id="${tank.id}-glass" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#dff6ff" stop-opacity=".86" />
-                <stop offset=".16" stop-color="#ffffff" stop-opacity=".46" />
-                <stop offset=".52" stop-color="#9fdcff" stop-opacity=".22" />
-                <stop offset=".82" stop-color="#ffffff" stop-opacity=".62" />
-                <stop offset="1" stop-color="#65b7ed" stop-opacity=".76" />
+              <!-- Across the barrel rather than down it: what shades a cylinder
+                   is the turn of its wall away from the light, so the bright
+                   band sits a little in from the left edge and the wall goes
+                   down to its darkest at the right. -->
+              <linearGradient id="${tank.id}-shell" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#dceef9" />
+                <stop offset=".15" stop-color="#ffffff" />
+                <stop offset=".48" stop-color="#f4fbfe" />
+                <stop offset=".8" stop-color="#dceef9" />
+                <stop offset="1" stop-color="#b6d8ec" />
               </linearGradient>
-              <linearGradient id="${tank.id}-water" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#24e4f4" />
-                <stop offset=".48" stop-color="#09bff1" />
-                <stop offset="1" stop-color="#087ee9" />
+              <linearGradient id="${tank.id}-water" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#79f2f7" />
+                <stop offset=".2" stop-color="#24d8ee" />
+                <stop offset=".58" stop-color="#079fd9" />
+                <stop offset="1" stop-color="#056fc2" />
               </linearGradient>
+              <radialGradient id="${tank.id}-water-surface" cx="32%" cy="24%" r="82%">
+                <stop offset="0" stop-color="#eaffff" stop-opacity=".96" />
+                <stop offset=".32" stop-color="#8df6fa" stop-opacity=".9" />
+                <stop offset=".72" stop-color="#25cbe9" stop-opacity=".82" />
+                <stop offset="1" stop-color="#058bc7" stop-opacity=".86" />
+              </radialGradient>
               <linearGradient id="${tank.id}-shine" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#fff" stop-opacity=".62" />
-                <stop offset=".22" stop-color="#fff" stop-opacity=".08" />
-                <stop offset=".68" stop-color="#fff" stop-opacity=".02" />
-                <stop offset=".86" stop-color="#fff" stop-opacity=".48" />
-                <stop offset="1" stop-color="#fff" stop-opacity=".1" />
+                <stop offset="0" stop-color="#fff" stop-opacity=".5" />
+                <stop offset=".2" stop-color="#fff" stop-opacity=".1" />
+                <stop offset=".66" stop-color="#fff" stop-opacity=".02" />
+                <stop offset=".86" stop-color="#fff" stop-opacity=".4" />
+                <stop offset="1" stop-color="#fff" stop-opacity=".08" />
               </linearGradient>
-              <!-- The water is clipped to the inside of the glass, so the
-                   bottom band takes the curve of the tank's own corners. -->
+              <!-- The top face is turned towards the sky, so it is the lightest
+                   thing on the tank. -->
+              <linearGradient id="${tank.id}-top" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffffff" />
+                <stop offset="1" stop-color="#dbeff9" />
+              </linearGradient>
+              <linearGradient id="${tank.id}-cap" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#e3f2fb" />
+                <stop offset=".2" stop-color="#ffffff" />
+                <stop offset=".64" stop-color="#e9f5fc" />
+                <stop offset="1" stop-color="#bbdbee" />
+              </linearGradient>
+              <linearGradient id="${tank.id}-lid" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffffff" />
+                <stop offset="1" stop-color="#e2f2fb" />
+              </linearGradient>
+              <!-- The water is clipped to the inside of the wall, so the bottom
+                   band takes the curve of the tank's own floor. -->
               <clipPath id="${tank.id}-water-clip">
-                <rect x="42" y="34" width="136" height="262" rx="22" />
+                <path d="${innerBody}" />
               </clipPath>
             </defs>
 
-            <ellipse class="tank-shadow" cx="110" cy="314" rx="70" ry="10" />
-            <rect class="tank-shell" x="37" y="29" width="146" height="273" rx="30" fill="url(#${tank.id}-glass)" />
+            <ellipse class="tank-shadow" cx="${TANK.cx}" cy="264" rx="72" ry="9" />
+            <path class="tank-shell" d="${silhouette}" fill="url(#${tank.id}-shell)" />
 
             <g class="tank-water" clip-path="url(#${tank.id}-water-clip)" fill="url(#${tank.id}-water)">
               ${tankWaterBands(tank)}
             </g>
 
-            <rect class="tank-glass-overlay" x="42" y="34" width="136" height="262" rx="22" fill="url(#${tank.id}-shine)" />
+            <path class="tank-glass-overlay" d="${innerBody}" fill="url(#${tank.id}-shine)" />
+            <!-- Drawn after the water, because the top face is plastic and the
+                 water is under it. -->
+            <path class="tank-top" d="${tankTopFace()}" fill="url(#${tank.id}-top)" />
             <!-- The equal parts, and the reason the page works: one rib on
                  every boundary between two water bands. -->
-            <g class="tank-ribs">
-              <path d="M41 104H179" /><path d="M41 168H179" /><path d="M41 232H179" />
-            </g>
-            <path class="tank-highlight" d="M63 56V276" />
-            <rect class="tank-outline" x="37" y="29" width="146" height="273" rx="30" />
+            ${tankRibsMarkup(tank.total)}
+            <path class="tank-highlight" d="M62 112Q56 164 62 210" />
+            <path class="tank-outline" d="${silhouette}" />
+            <path class="tank-rim" d="${tankRim()}" />
+            ${tankCapMarkup(tank)}
           </svg>
         </div>
 
-        ${role === "source" ? `
-          <div class="tank-answer-chip" data-answer-chip="${tank.id}" aria-hidden="true">
-            ${compactFractionMarkup(tank.filled, tank.total, "tank-chip-fraction")}
-          </div>
-        ` : `
-          <div class="tank-collector-reading" data-collector-reading aria-label="The collecting tank is empty">
-            ${compactFractionMarkup(0, tank.total, "tank-chip-fraction")}
-          </div>
-        `}
+        ${tankChipMarkup(tank, role)}
       </article>
     `;
   }
 
-  /* The answer, and only the answer: two boxes with a rule between them, and
-     the pad the numbers come out of. There is no panel around it, no hint
-     under it, and - since the pad reads the answer the moment both boxes hold
-     a digit - no button at the end of it either. The sentence to answer is in
-     the banner above the board, and what came of answering it is the colour of
-     these two boxes and the fraction chip that appears on the tank.
+  /* The answer, and only the answer: two boxes with a rule between them. There
+     is no panel around them and no hint under them, and the pad the numbers
+     come out of is no longer in here either - it floats over the whole board,
+     one pad for all three questions, and goes wherever it is put. The sentence
+     to answer is in the banner above the board, and what came of answering it
+     is the colour of these two boxes and the fraction chip on the tank.
+
+     Nothing is read until it is entered. The digits of a number gather in the
+     box they are pressed into - up to three of them, so a tank cut into twelve
+     or into a hundred can be written - and the pad's Enter key is the only
+     thing that submits a fraction. So a denominator of more than one figure is
+     never marked wrong halfway through being written.
 
      The boxes stay real inputs, so a physical keyboard still writes in them
      and a screen reader still calls them a numerator and a denominator. What
@@ -800,7 +1191,7 @@ window.GamePages = (function buildPages() {
           type="text"
           inputmode="none"
           autocomplete="off"
-          maxlength="2"
+          maxlength="3"
           pattern="[0-9]*"
           data-fraction-part="${part}"
           aria-label="${label}"
@@ -809,16 +1200,21 @@ window.GamePages = (function buildPages() {
     `;
   }
 
-  /* One tile per digit, and they are tiles rather than plain buttons because
-     every one of them can be picked up: pressed, a digit drops into the box
-     that is waiting for it; dragged, it goes to whichever box it is let go
-     over. The eraser is the same tile in the same grid, so taking a number
-     back out is the same gesture as putting one in.
+  /* One pad for the whole lab, and it is not fixed to the question it answers:
+     it floats over the board on its own, and it can be picked up by its grip
+     and set down wherever the child wants it - over the sky, beside the tank,
+     under the boxes. That is the only drag on this page. The tiles themselves
+     are no longer carried anywhere; a tile is pressed, and the digit lands in
+     whichever box is waiting.
+
+     The pad is built once and lives beside the scene rather than inside any one
+     entry, because there is one of it and three questions: whichever question
+     is open is the one it writes into. See createTankFlow in app.js.
 
      Drawn as the cards of the sections before it are drawn - ink border, card
-     radius, one bar of shadow - so a number is plainly a thing to be moved,
-     and the pad it sits in is the tank lab's own panel. */
-  function keypadMarkup(tank) {
+     radius, one bar of shadow - so the pad reads as one of this game's own
+     pieces, and the grip along its top says which part of it to hold. */
+  function keypadMarkup() {
     const keys = KEYPAD_DIGITS.map(
       (digit) => `
         <button
@@ -834,11 +1230,20 @@ window.GamePages = (function buildPages() {
 
     return `
       <div
-        class="tank-keypad"
+        class="tank-keypad is-idle"
         data-keypad
         role="group"
-        aria-label="Number pad for ${tank.label}. Drag a number onto a box, or press it to write it in the highlighted box."
+        aria-label="Number pad. Press numbers to write them in the highlighted box - up to three figures - then press Enter to move to the other box, and Enter again to check the fraction. Hold the grip at the top to move the pad anywhere on the screen."
       >
+        <button
+          class="tank-keypad__grip"
+          type="button"
+          data-keypad-grip
+          title="Drag to move the number pad"
+          aria-label="Move the number pad. Drag it, or use the arrow keys."
+        >
+          <span class="tank-keypad__grip-bars" aria-hidden="true"></span>
+        </button>
         ${keys}
         <button
           class="tank-key tank-key--erase"
@@ -850,6 +1255,18 @@ window.GamePages = (function buildPages() {
             <path class="tank-key__erase-tag" d="M9.4 1.6H22.6A2.4 2.4 0 0 1 25 4v12a2.4 2.4 0 0 1-2.4 2.4H9.4L1.4 10Z" />
             <path class="tank-key__erase-cross" d="M13 7.1 18.6 12.9M18.6 7.1 13 12.9" />
           </svg>
+        </button>
+        <!-- The answer is no longer read the moment both boxes are full: the
+             child writes the fraction and then says it is finished, and this is
+             what they say it with. It runs the width of the pad, so it is the
+             one key that cannot be mistaken for a digit. -->
+        <button
+          class="tank-key tank-key--enter"
+          type="button"
+          data-key-enter
+          aria-label="Enter the fraction"
+        >
+          <span class="tank-key__face">Enter</span>
         </button>
       </div>
     `;
@@ -864,7 +1281,6 @@ window.GamePages = (function buildPages() {
             <span class="tank-fraction-input__line" aria-hidden="true"></span>
             ${fractionSlotMarkup("bottom", "Denominator, all equal sections")}
           </div>
-          ${keypadMarkup(tank)}
         </div>
       </form>
     `;
@@ -925,76 +1341,81 @@ window.GamePages = (function buildPages() {
   }
 
   /* ------------------------------------------------------------- the taps --
-     A tap is a collar clamped round the pipe, a stem out of it, and a handle
-     across the top of the stem - and the handle is a bar rather than a wheel
-     for one reason: turned a quarter turn, a bar is plainly turned. A wheel
-     with spokes on it looks the same at every angle, and open against shut is
-     the only thing this control has to say.
+     A compact quarter-turn tap: a polished metal fitting around the pipe, a
+     slim stem and a rounded enamel handle. The handle has a deliberately long
+     axis, so its ninety-degree turn reads immediately as open rather than as
+     decorative movement.
 
-     Drawn as SVG rather than out of borders and pseudo-elements, so it can
-     carry the same ink outline as the cards and the tanks, and so the collar
-     lands on the middle of the pipe at every size. The gradients are per tap,
-     because two taps in one document cannot share an id.
+     Every visible part, including the disabled padlock, is SVG. That keeps the
+     hardware crisp, avoids platform-dependent emoji, and lets the same large
+     transparent button remain a comfortable touch target. Gradients are per
+     tap because two inline SVGs in one document cannot share their ids.
      ---------------------------------------------------------------------- */
 
   function valveMarkup(id) {
     return `
       <svg class="tank-valve__art" viewBox="0 0 110 170" aria-hidden="true">
         <defs>
-          <linearGradient id="valve-pipe-${id}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#8ce6ff" />
-            <stop offset=".34" stop-color="#3cc7f5" />
-            <stop offset="1" stop-color="#128cc4" />
+          <linearGradient id="valve-steel-${id}" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#55788e" />
+            <stop offset=".18" stop-color="#b9d3e0" />
+            <stop offset=".4" stop-color="#f8fdff" />
+            <stop offset=".66" stop-color="#9bbdcd" />
+            <stop offset="1" stop-color="#466b82" />
           </linearGradient>
-          <linearGradient id="valve-flange-${id}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#9d9dff" />
-            <stop offset=".46" stop-color="#6a6bea" />
-            <stop offset="1" stop-color="#4141c4" />
+          <linearGradient id="valve-steel-dark-${id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#aac7d5" />
+            <stop offset=".5" stop-color="#6c91a6" />
+            <stop offset="1" stop-color="#355d75" />
           </linearGradient>
-          <linearGradient id="valve-stem-${id}" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stop-color="#e08c10" />
-            <stop offset=".34" stop-color="#ffd15a" />
-            <stop offset="1" stop-color="#e5900f" />
+          <linearGradient id="valve-handle-${id}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#075581" />
+            <stop offset=".2" stop-color="#21b9df" />
+            <stop offset=".44" stop-color="#4ce1ef" />
+            <stop offset=".72" stop-color="#108dbb" />
+            <stop offset="1" stop-color="#06486f" />
           </linearGradient>
-          <linearGradient id="valve-grip-${id}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#ffdd63" />
-            <stop offset=".5" stop-color="#ffab24" />
-            <stop offset="1" stop-color="#ef7d0a" />
-          </linearGradient>
-          <linearGradient id="valve-hub-${id}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#ff6a5e" />
-            <stop offset=".55" stop-color="#ea2731" />
-            <stop offset="1" stop-color="#c1141f" />
-          </linearGradient>
+          <radialGradient id="valve-hub-${id}" cx="35%" cy="28%" r="78%">
+            <stop offset="0" stop-color="#ffffff" />
+            <stop offset=".34" stop-color="#d9eaf2" />
+            <stop offset=".72" stop-color="#789caf" />
+            <stop offset="1" stop-color="#365f77" />
+          </radialGradient>
         </defs>
 
-        <!-- The part bolted to the pipe, and the part that never moves: two
-             flanges either side of a body a good deal fatter than the run it
-             sits on, which is what makes it read as a fitting rather than a
-             lump. The stem is drawn before the knob, so the petals close over
-             the top of it. -->
+        <!-- The fixed hardware stays centred on y=132, the same visual centre
+             used by the original fitting and by the CSS pipe alignment. -->
         <g class="tank-valve__body">
-          <rect class="tank-valve__flange" x="11" y="109" width="18" height="46" rx="6" fill="url(#valve-flange-${id})" />
-          <rect class="tank-valve__flange" x="81" y="109" width="18" height="46" rx="6" fill="url(#valve-flange-${id})" />
-          <rect class="tank-valve__housing" x="26" y="101" width="58" height="62" rx="18" fill="url(#valve-pipe-${id})" />
-          <path class="tank-valve__housing-gloss" d="M37 115H73" />
-          <rect class="tank-valve__stem" x="45" y="70" width="20" height="44" rx="7" fill="url(#valve-stem-${id})" />
+          <ellipse class="tank-valve__soft-shadow" cx="55" cy="156" rx="39" ry="6" />
+          <rect class="tank-valve__coupling" x="7" y="113" width="23" height="38" rx="7" fill="url(#valve-steel-dark-${id})" />
+          <rect class="tank-valve__coupling" x="80" y="113" width="23" height="38" rx="7" fill="url(#valve-steel-dark-${id})" />
+          <path class="tank-valve__coupling-lines" d="M14 118V146M22 118V146M88 118V146M96 118V146" />
+          <rect class="tank-valve__housing" x="24" y="107" width="62" height="50" rx="17" fill="url(#valve-steel-${id})" />
+          <path class="tank-valve__housing-shade" d="M28 139Q55 151 82 139V151Q82 154 78 154H32Q28 154 28 150Z" />
+          <path class="tank-valve__housing-gloss" d="M34 115Q55 108 76 115" />
+          <path class="tank-valve__bonnet" d="M39 108 42 89Q43 84 49 84H61Q67 84 68 89L71 108Z" fill="url(#valve-steel-dark-${id})" />
+          <rect class="tank-valve__stem" x="47" y="39" width="16" height="54" rx="7" fill="url(#valve-steel-${id})" />
+          <path class="tank-valve__stem-gloss" d="M52 44V82" />
         </g>
 
-        <!-- And the part that turns: six petals round a red hub. Six of the
-             same shape come back to the same picture every sixty degrees, so
-             the turn that shows is half of that - see the is-open rule in
-             style.css section 10. -->
+        <!-- A long, asymmetric handle makes the quarter turn unambiguous. -->
         <g class="tank-valve__wheel">
-          <circle class="tank-valve__petal" cx="55.0" cy="20.0" r="13" fill="url(#valve-grip-${id})" />
-          <circle class="tank-valve__petal" cx="77.5" cy="33.0" r="13" fill="url(#valve-grip-${id})" />
-          <circle class="tank-valve__petal" cx="77.5" cy="59.0" r="13" fill="url(#valve-grip-${id})" />
-          <circle class="tank-valve__petal" cx="55.0" cy="72.0" r="13" fill="url(#valve-grip-${id})" />
-          <circle class="tank-valve__petal" cx="32.5" cy="59.0" r="13" fill="url(#valve-grip-${id})" />
-          <circle class="tank-valve__petal" cx="32.5" cy="33.0" r="13" fill="url(#valve-grip-${id})" />
-          <circle class="tank-valve__disc" cx="55" cy="46" r="26" fill="url(#valve-grip-${id})" />
-          <circle class="tank-valve__hub" cx="55" cy="46" r="13" fill="url(#valve-hub-${id})" />
-          <path class="tank-valve__glint" d="M47 39Q52 35 59 37" />
+          <rect class="tank-valve__handle" x="50" y="21" width="53" height="24" rx="12" fill="url(#valve-handle-${id})" />
+          <path class="tank-valve__handle-gloss" d="M63 27H91" />
+          <circle class="tank-valve__handle-marker" cx="93" cy="33" r="3.4" />
+          <circle class="tank-valve__hub" cx="55" cy="33" r="14" fill="url(#valve-hub-${id})" />
+          <circle class="tank-valve__hub-core" cx="55" cy="33" r="5.5" fill="#315e76" />
+          <path class="tank-valve__hub-glint" d="M49 29Q53 25 58 27" />
+        </g>
+
+        <!-- The lock is vector artwork too, so it looks the same on every
+             browser and disappears cleanly when the control is enabled. -->
+        <g class="tank-valve__lock" aria-hidden="true">
+          <circle class="tank-valve__lock-badge" cx="55" cy="33" r="17" />
+          <path class="tank-valve__lock-shackle" d="M49 31V27Q49 21 55 21T61 27V31" />
+          <rect class="tank-valve__lock-body" x="46" y="30" width="18" height="14" rx="4" />
+          <circle class="tank-valve__lock-key" cx="55" cy="36" r="1.7" />
+          <path class="tank-valve__lock-key" d="M55 37V40" />
         </g>
       </svg>
     `;
@@ -1037,6 +1458,10 @@ window.GamePages = (function buildPages() {
 
           <div class="tank-entry-wrap tank-entry-wrap--a">${tankEntryMarkup(left)}</div>
           <div class="tank-entry-wrap tank-entry-wrap--b">${tankEntryMarkup(right)}</div>
+          <!-- The last question of the lab, and the reason the collecting tank
+               wears no reading of its own until it is answered: the water that
+               has arrived in it is the fraction to be written. -->
+          <div class="tank-entry-wrap tank-entry-wrap--collector">${tankEntryMarkup(collector)}</div>
 
           <!-- A tap and nothing else. The pipe it stands on says which tank
                it empties, and the banner says which one to turn, so a caption
@@ -1064,7 +1489,187 @@ window.GamePages = (function buildPages() {
           </button>
         </div>
 
+        <!-- Outside the scene on purpose. The pad is pinned to the viewport and
+             set down wherever the child leaves it, so it must not inherit the
+             scale and the dimming the scene takes while the voice is speaking,
+             nor be positioned against a box that moves. -->
+        ${keypadMarkup()}
+
         <p class="sr-only" data-tank-live aria-live="polite" aria-atomic="true"></p>
+      </div>
+    `,
+    );
+  }
+
+  /* ------------------------------------------------- the sum, written out --
+     The screen the lab hands the child on to: the two tanks they answered and
+     the tank the water arrived in, standing side by side with the sum written
+     under them.
+
+     It is one grid of five columns and two rows, and the two rows are the
+     whole idea of the screen. The top row is the water - three tanks, a plus
+     between the first two and an equals before the last. The bottom row is the
+     same sentence in figures, in the same five columns, so a fraction stands
+     directly under the tank it is a reading of and the plus in figures stands
+     directly under the plus in water. Nothing has to be explained: what is
+     above a number is what the number says.
+
+     The columns arrive one at a time - tank, plus, tank, equals, total - so
+     the sentence is built in front of the child rather than presented finished.
+     See createTankEquation in app.js for the order and the timing.
+
+     The numerator of the last column is written `1+2` rather than `3`, because
+     the step this screen exists to show is the adding of the two numerators
+     over a denominator that never changed.
+     ---------------------------------------------------------------------- */
+
+  /* One number of the sum, drawn as a box the size of the boxes the child
+     typed into on the lab screen - so a fraction they wrote and a fraction
+     written for them are plainly the same kind of thing. */
+  function equationBoxMarkup(text, extra = "") {
+    return `<span class="equation-box${extra}">${text}</span>`;
+  }
+
+  /* The numerator of the last column, and the one thing on this screen that
+     changes after it has arrived. It holds two states at once - `1+2`, and the
+     `3` those add up to - stacked in the same grid cell so that both are the
+     same box in the same place at the same width, and the swap between them
+     moves nothing else on the board.
+
+     The two terms and the plus between them are separate elements because they
+     have to travel separately: the 1 and the 2 slide together into the middle
+     while the plus closes up between them, and the 3 arrives where the two of
+     them met. See the merge block in style.css section 11.
+
+     Both states are always in the box, so neither is read from the box itself:
+     the fraction around it is one image with one name, and the controller
+     rewrites that name as the merge lands - see mergeSum in app.js. */
+  function equationSumMarkup(left, right, sum) {
+    return `
+      <span class="equation-box equation-box--sum" data-equation-sum>
+        <span class="equation-sum__terms">
+          <span class="equation-sum__term">${left}</span>
+          <span class="equation-sum__plus">+</span>
+          <span class="equation-sum__term">${right}</span>
+        </span>
+        <span class="equation-sum__result">${sum}</span>
+      </span>
+    `;
+  }
+
+  /* A fraction of the sentence: one image with one name, so it is read as
+     "two fourths" rather than as the three things it is drawn from. The
+     numerator is passed in already drawn, because the last column's is not a
+     figure but the two-state box above. */
+  function equationFractionMarkup(numerator, bottom, label, extra = "") {
+    return `
+      <span class="equation-fraction" role="img" aria-label="${label}"${extra}>
+        ${numerator}
+        <span class="equation-fraction__line" aria-hidden="true"></span>
+        ${equationBoxMarkup(bottom)}
+      </span>
+    `;
+  }
+
+  /* A column of the sentence: a cell in the water row and a cell in the figures
+     row, both carrying the same `data-reveal` name, so the controller brings a
+     whole column forward with one class.
+
+     Every cell starts hidden from a screen reader as well as from the eye, and
+     the controller hands them over one beat at a time - so the sentence is read
+     out in the order it is drawn rather than all at once before it is built.
+
+     `data-mute` is the exception, and there is one of it per operator: the sign
+     in the figures row is the same sign as the one in the row above, and a
+     screen reader that read both would put two pluses in the middle of the
+     sum. It is drawn and never spoken. */
+  function equationColumnCells(name, tank, fraction) {
+    return {
+      top: `
+        <div class="equation-cell equation-cell--tank equation-cell--${name}" data-reveal="${name}" aria-hidden="true">
+          <div class="equation-tank">${tankMarkup(tank, "still")}</div>
+        </div>
+      `,
+      bottom: `
+        <div class="equation-cell equation-cell--figure equation-cell--${name}" data-reveal="${name}" aria-hidden="true">
+          ${fraction}
+        </div>
+      `,
+    };
+  }
+
+  function equationOperatorCells(name, glyph, word) {
+    return {
+      top: `
+        <div class="equation-cell equation-cell--op" data-reveal="${name}" aria-hidden="true">
+          <span class="equation-sign" role="img" aria-label="${word}">${glyph}</span>
+        </div>
+      `,
+      bottom: `
+        <div class="equation-cell equation-cell--op equation-cell--op-figure" data-reveal="${name}" data-mute="true" aria-hidden="true">
+          <span class="equation-sign" aria-hidden="true">${glyph}</span>
+        </div>
+      `,
+    };
+  }
+
+  function tankEquationMarkup(page) {
+    const [left, right] = page.terms;
+    const total = left.total;
+    const sum = left.filled + right.filled;
+
+    const columns = [
+      equationColumnCells(
+        "a",
+        { id: "eq-a", label: "Tank A", filled: left.filled, total },
+        equationFractionMarkup(
+          equationBoxMarkup(left.filled),
+          total,
+          fractionWords(left.filled, total),
+        ),
+      ),
+      equationOperatorCells("plus", "+", "plus"),
+      equationColumnCells(
+        "b",
+        { id: "eq-b", label: "Tank B", filled: right.filled, total },
+        equationFractionMarkup(
+          equationBoxMarkup(right.filled),
+          total,
+          fractionWords(right.filled, total),
+        ),
+      ),
+      equationOperatorCells("equals", "=", "equals"),
+      equationColumnCells(
+        "total",
+        { id: "eq-sum", label: "The collecting tank", filled: sum, total },
+        // Named for what it says now, not for what it will say: the answer is
+        // not in this page until the merge puts it there.
+        equationFractionMarkup(
+          equationSumMarkup(left.filled, right.filled, sum),
+          total,
+          `${numberWord(left.filled)} plus ${fractionWords(right.filled, total)}`,
+          " data-total-fraction",
+        ),
+      ),
+    ];
+
+    return pageMarkup(
+      page,
+      `
+      <!-- The one page of the game with no banner over it. There is nothing to
+           answer here and so nothing to ask: the sentence writes itself out
+           column by column, and a title telling the child to add two fractions
+           only stands between them and the tanks doing it. The line is kept for
+           a screen reader, which has no picture to read it off. -->
+      <h1 class="sr-only">${page.prompt.text}</h1>
+
+      <div class="equation-board" data-equation-board>
+        <div class="equation-grid" data-equation-grid>
+          ${columns.map((column) => column.top).join("")}
+          ${columns.map((column) => column.bottom).join("")}
+        </div>
+
+        <p class="sr-only" data-equation-live aria-live="polite" aria-atomic="true"></p>
       </div>
     `,
     );
@@ -1091,11 +1696,63 @@ window.GamePages = (function buildPages() {
   };
 
   /* The opening line of the banner section 4 rewrites as it goes, and the only
-     one of the three steps that has a voice behind it. */
+     one of the three steps that has a voice behind it. It is also the line the
+     last step of the lab asks again, of the collecting tank. */
   const TANK_FRACTION_PROMPT = {
     text: "What fraction of this tank is filled?",
     audio: "assets/audio/What fraction of the tank is filled.mp3",
   };
+
+  /* The sum screen. No clip behind it - there is no recording of this sentence
+     - so the banner simply stands there and is read, which is what the shared
+     banner does on a page whose prompt has no voice. */
+  const TANK_SUM_PROMPT = {
+    text: "Now add the two fractions.",
+  };
+
+  /* One run of the water lab, as the two pages it is played over. Written from
+     the three numbers a run actually differs by, so a run cannot be given a
+     lab screen and a sum screen that disagree about what is in the tanks.
+
+     A run is rejected outright rather than drawn wrong: two like fractions
+     that overflow the tank they are poured into is not a harder level, it is a
+     level whose collecting tank has no answer. */
+  function waterLabLevels(runs) {
+    return runs.flatMap((run, index) => {
+      const { total, left, right } = run;
+      const labLevel = index + 1;
+      const id = `s04-l${String(labLevel).padStart(2, "0")}`;
+
+      if (left < 1 || right < 1 || left + right > total) {
+        throw new Error(`${id}: ${left}/${total} + ${right}/${total} does not fit one tank.`);
+      }
+
+      return [
+        {
+          id: `${id}-lab`,
+          labLevel,
+          type: "tankFlow",
+          prompt: TANK_FRACTION_PROMPT,
+          sources: [
+            { id: "a", label: "Tank A", filled: left, total },
+            { id: "b", label: "Tank B", filled: right, total },
+          ],
+        },
+        // The same experiment written down: the two tanks that were poured,
+        // the tank the water arrived in, and the sum under them.
+        {
+          id: `${id}-sum`,
+          labLevel,
+          type: "tankEquation",
+          prompt: TANK_SUM_PROMPT,
+          terms: [
+            { id: "a", filled: left, total },
+            { id: "b", filled: right, total },
+          ],
+        },
+      ];
+    });
+  }
 
   const SECTIONS = [
     {
@@ -1382,19 +2039,34 @@ window.GamePages = (function buildPages() {
       id: "section-04",
       title: "Section 4",
       name: "Combine fractions with water",
-      levels: [
-        // This guided experiment intentionally uses four-band tanks throughout:
-        // 1/4 from Tank A + 2/4 from Tank B = 3/4 in the collecting tank.
-        {
-          id: "s04-l01",
-          type: "tankFlow",
-          prompt: TANK_FRACTION_PROMPT,
-          sources: [
-            { id: "a", label: "Tank A", filled: 1, total: 4 },
-            { id: "b", label: "Tank B", filled: 2, total: 4 },
-          ],
-        },
-      ],
+      /* Five runs of one experiment, and each run is five steps: read Tank A,
+         read Tank B, pour the two of them into the collecting tank, read what
+         arrived in it - and then the same thing written out in figures.
+
+         The first four steps are one screen and the fifth is another, so a run
+         is a pair of pages here. `labLevel` is what the pair is called: both
+         pages of a run carry the same number, because to the child they are
+         one level, and the progress bar on both of them counts the five steps
+         of the run rather than the ten pages of the section.
+
+         Both tanks of a run are cut the same way. That is the whole condition
+         the experiment rests on - like fractions add band for band, so the
+         water can be poured and counted - and it is why every run names its
+         denominator twice rather than once for the pair: the sum screen is a
+         reading of the lab screen, and the two must never be able to disagree.
+         ------------------------------------------------------------------ */
+      levels: waterLabLevels([
+        // 1/4 + 2/4 = 3/4
+        { total: 4, left: 1, right: 2 },
+        // 2/7 + 3/7 = 5/7
+        { total: 7, left: 2, right: 3 },
+        // 2/9 + 5/9 = 7/9
+        { total: 9, left: 2, right: 5 },
+        // 5/12 + 4/12 = 9/12
+        { total: 12, left: 5, right: 4 },
+        // 4/15 + 7/15 = 11/15
+        { total: 15, left: 4, right: 7 },
+      ]),
     },
   ];
 
@@ -1419,6 +2091,7 @@ window.GamePages = (function buildPages() {
     pictureQuiz: pictureQuizMarkup,
     pairQuiz: pairQuizMarkup,
     tankFlow: tankFlowMarkup,
+    tankEquation: tankEquationMarkup,
   };
 
   /* ------------------------------------------------------------------ art --
@@ -1959,6 +2632,106 @@ window.GamePages = (function buildPages() {
     ...buildArt(BUILT_ART),
   };
 
+  /* ---------------------------------------- section 2's answer in one look --
+     A wrong picture is answered with the finished model rather than with a
+     lesson: one card, up in front of the child, showing the picture they tapped
+     beside the pieces it is made of and the fraction that adds up to. Section 1
+     counts a wrong answer out piece by piece, and that is right there - one
+     melon, one wrong option, once. Section 2 has four pictures and up to two
+     wrong ones per level, so counting each of them out in turn is a long wait
+     for a child who has already seen it done. What they need here is the
+     answer, not the working.
+
+     All this file works out is what the card says: how many pieces the picture
+     has, how many of them count, and what one piece of it looks like on its
+     own. app.js puts it up and takes it down.
+     ---------------------------------------------------------------------- */
+
+  /* One piece of a picture, drawn plainly. A wedge for the pies, the tarts and
+     the fruit, a rounded square for the trays and the bars, a triangle for the
+     sandwich - so a token in a tray still reads as a piece of the picture it
+     was lifted out of. */
+  const PIECE_FACES = {
+    wedge: { tag: "path", attrs: { d: "M40 5 74 65Q40 77 6 65Z" } },
+    square: { tag: "rect", attrs: { x: 7, y: 13, width: 66, height: 52, rx: 11 } },
+    triangle: { tag: "path", attrs: { d: "M9 67 9 7 71 67Z" } },
+  };
+
+  // Where a counted piece's number is written - inside the shape, never over
+  // one of its edges.
+  const PIECE_NUMBER_AT = {
+    wedge: { x: 40, y: 57 },
+    square: { x: 40, y: 48 },
+    triangle: { x: 31, y: 58 },
+  };
+
+  /* The four level 1 pictures were drawn by hand, so they are the one thing no
+     picture kit spec can be read for. `tint` is the colour a piece of that
+     picture is, and it is what the trays are filled with: a token in a tray is
+     a piece of that food rather than four pictures' worth of the same
+     anonymous counter.
+
+     Each tint is the body of that food, which is also why the sandwich is
+     bread and not the lettuce along its edge: these tokens are laid out in the
+     pop-up a wrong answer opens, and a green token in front of a child who has
+     just answered wrongly reads as a tick. */
+  const HAND_DRAWN_PIECES = {
+    "chocolate-bar": { shape: "square", tint: "#6e2f13" },
+    sandwich: { shape: "triangle", tint: "#eecb83" },
+    pizza: { shape: "wedge", tint: "#f2a72d" },
+    cookie: { shape: "wedge", tint: "#c9822f" },
+  };
+
+  function pieceShapeOf(cardId) {
+    const hand = HAND_DRAWN_PIECES[cardId];
+    if (hand) return hand.shape;
+    return CARD_SHAPES[cardId] === "round" ? "wedge" : "square";
+  }
+
+  function pieceTintOf(cardId) {
+    const hand = HAND_DRAWN_PIECES[cardId];
+    if (hand) return hand.tint;
+    const spec = BUILT_ART[cardId];
+    return spec.piece ? spec.piece.mid : spec.flesh[1];
+  }
+
+  // The artwork of one picture, for the pop-up to show it again at the size a
+  // thing being explained deserves.
+  function pictureArt(cardId) {
+    return ART[cardId] || "";
+  }
+
+  /* What the card in front of the child says about one picture. The fraction on
+     the level record is the one place the pieces are ever counted for it, so
+     the two trays and the fraction card are all read out of that - a picture
+     and the numbers under it cannot disagree. */
+  function lessonPieces(card) {
+    const [filled, total] = card.fraction.split("/").map(Number);
+    return { total, filled, shape: pieceShapeOf(card.id), tint: pieceTintOf(card.id) };
+  }
+
+  function pieceFaceMarkup(shape, fill) {
+    const face = PIECE_FACES[shape];
+    const attrs = Object.keys(face.attrs)
+      .map((name) => `${name}="${face.attrs[name]}"`)
+      .join(" ");
+    return `<${face.tag} class="lesson-piece__face" ${attrs} fill="${fill}" />`;
+  }
+
+  /* A tray of them. `--i` is the piece's place in the tray and the stylesheet
+     pops them in on it: the tray fills in one movement, front to back, rather
+     than being counted out one piece at a time. */
+  function pieceTrayMarkup(shape, count, outline, tint) {
+    return Array.from({ length: count }, (unused, index) => {
+      const variant = outline ? "lesson-piece--outline" : "lesson-piece--filled";
+      const at = PIECE_NUMBER_AT[shape];
+      const number = outline
+        ? `<text class="lesson-piece__number" x="${at.x}" y="${at.y}">${index + 1}</text>`
+        : "";
+      return `<svg class="lesson-piece ${variant}" style="--i: ${index}" viewBox="0 0 80 76" aria-hidden="true">${pieceFaceMarkup(shape, outline ? "#fff" : tint)}${number}</svg>`;
+    }).join("");
+  }
+
   return {
     SECTIONS,
     PAGES,
@@ -1972,5 +2745,8 @@ window.GamePages = (function buildPages() {
     trayMarkup,
     answersMarkup,
     sliceGraphic,
+    lessonPieces,
+    pictureArt,
+    pieceTrayMarkup,
   };
 })();

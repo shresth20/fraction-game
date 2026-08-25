@@ -21,13 +21,16 @@
   const anim = window.GameAnim;
   const audio = window.GameAudio;
 
-  const { PAGES, MARKUP, numberWord } = pages;
+  const { PAGES, MARKUP, numberWord, fractionWords } = pages;
   const reducedMotion = anim.reducedMotion;
 
   const shell = document.querySelector("[data-shell]");
   const screenRoot = document.querySelector("[data-screen-root]");
   const startScreen = document.querySelector("[data-start-screen]");
   const startButton = document.querySelector("[data-start-button]");
+  // Fixed to the corner of the viewport and mounted once, so it is the same
+  // button - in the same place - on every screen. See index.html.
+  const skipButton = document.querySelector("[data-skip]");
 
   let pageIndex = 0;
   let controller = null;
@@ -610,10 +613,16 @@
      A grid of pictures, two or three of them showing the target fraction.
 
      Every card is judged on its own, the moment it is tapped. There is no
-     selection to build up and nothing to confirm: a wrong picture goes red and
-     shakes and is then handed straight back, so it can be tried again as often
-     as the child likes and no attempt is ever spent. A right picture throws a
+     selection to build up and nothing to confirm: a right picture throws a
      burst of confetti of its own, settles to a dimmed green, and is done.
+
+     A wrong picture goes red, shakes, and is then answered by a pop-up: the
+     picture again, the pieces it is made of, and the fraction it actually shows -
+     which is not the one the level asked for. It is the last screen of section
+     1's counting lesson without the counting, because four pictures a level
+     counted out one piece at a time is a wait, not a lesson. Nothing is on a
+     timer; the child reads it and closes it. Then that picture is taken off the
+     board for good and the rest of it is handed back.
 
      The level ends when the last correct picture has been found. Then the
      wrong ones are cleared off the board, leaving only the answer on screen,
@@ -631,16 +640,29 @@
     const replayButton = host.querySelector("[data-replay]");
     const lessonNext = host.querySelector("[data-lesson-next]");
 
+    // The pop-up a wrong picture is answered with. Built empty by
+    // pages.js - see pictureLessonMarkup - and filled in from whichever
+    // picture was tapped.
+    const lesson = host.querySelector("[data-picture-lesson]");
+    const lessonTitle = host.querySelector("[data-lesson-title]");
+    const lessonArt = host.querySelector("[data-lesson-art]");
+    const numeratorTray = host.querySelector("[data-numerator-tray]");
+    const denominatorTray = host.querySelector("[data-denominator-tray]");
+    const lessonCard = host.querySelector("[data-lesson-card]");
+    const lessonCardTop = host.querySelector("[data-lesson-card-top]");
+    const lessonCardBottom = host.querySelector("[data-lesson-card-bottom]");
+    const lessonDone = host.querySelector("[data-lesson-done]");
+
     const cardData = new Map(page.cards.map((card) => [card.id, card]));
     const correctTarget = page.cards.filter((card) => card.correct).length;
     // The correct pictures found so far. Its size against correctTarget is the
     // level's done-or-not, and it is the only progress the level keeps: wrong
     // taps are not counted, because they cost nothing.
     const foundCards = new Set();
-    // How long a wrong picture wears its red before it is handed back. Long
-    // enough to read the shake, short enough that the card is ready again
-    // before the child has decided what to try next.
-    const WRONG_HOLD = 900;
+    // The wrong pictures that have been explained. A picture is only ever
+    // explained once - it leaves the board after - so this is also every card
+    // that must stay out of play when the board is handed back.
+    const retiredCards = new Set();
     // The beats of the ending, each measured from the one before it: the last
     // burst is given the screen to itself, the wrong pictures go, then the
     // shower (last level only), then the way on.
@@ -652,6 +674,11 @@
     // whole celebration.
     const showsShower = page.isLastInSection;
     let completed = false;
+    // Which picture the pop-up is about, and the token that keeps a pop-up that
+    // has been left behind - the level torn down, the board played again - from
+    // opening over the board that replaced it.
+    let explainedCard = null;
+    let lessonRunId = 0;
 
     /* ------------------------------------------- holding the pictures back --
        The same bargain the slice quiz makes: while the sentence is being read
@@ -663,14 +690,22 @@
 
     let cardsLocked = false;
 
+    /* Whether each card can be answered right now, and most of the answer is
+       nothing to do with the lock: a found picture and an explained one are out
+       of play for good, an answered level is over, and while the pop-up is up
+       the board is not the thing being read. So unlocking hands back the cards
+       that are still in play, and only those. */
+    function refreshCardLocks() {
+      cards.forEach((card) => {
+        card.disabled =
+          cardsLocked || completed || Boolean(explainedCard) || foundCards.has(card) || retiredCards.has(card);
+      });
+    }
+
     function setCardsLocked(locked) {
       cardsLocked = locked;
       host.classList.toggle("is-listening", locked);
-      cards.forEach((card) => {
-        // A found picture is the one thing that stays out of play; a wrong one
-        // is never used up, so unlocking hands every other card back.
-        card.disabled = locked || completed || foundCards.has(card);
-      });
+      refreshCardLocks();
     }
 
     const narration = createNarration({
@@ -718,50 +753,119 @@
     }
 
     /* ------------------------------------------------------- a wrong pick --
-       Red, a shake, and then the card is simply back. Nothing is disabled and
-       nothing is remembered, so the same picture can be tapped again straight
-       away - and a tap that lands while it is still red restarts the shake
-       rather than being swallowed.
+       Red and a shake, held long enough to be read, and then the answer card.
+       The card keeps its red until it leaves: it is the picture being answered,
+       so it is still wearing the verdict it earned when the pop-up puts that
+       same picture up in front of the child.
        ------------------------------------------------------------------- */
 
-    const wrongTimers = new Map();
+    // How long the red is left alone before the pop-up opens over it. The shake
+    // runs half a second and the mistake needs a beat to register, so nothing
+    // else happens until the child has seen what they picked.
+    const MISTAKE_HOLD = reducedMotion ? 320 : 900;
+    // What the panel's entrance takes, and so how long before the way out of it
+    // is handed over. Short enough that it is never a wait.
+    const PANEL_OPENING = reducedMotion ? 60 : 340;
 
     function markWrong(card) {
-      window.clearTimeout(wrongTimers.get(card));
-      // Off and on across a reflow, so the shake replays from its first frame
-      // on a card that is already wearing it.
+      // Off and on across a reflow, so the shake plays from its first frame on
+      // a card the board has been handed back with - Play again drops the red
+      // without dropping the level.
       card.classList.remove("is-wrong");
       void card.offsetWidth;
       card.classList.add("is-wrong");
-
-      wrongTimers.set(
-        card,
-        anim.schedule(() => {
-          wrongTimers.delete(card);
-          clearWrongMark(card);
-        }, WRONG_HOLD),
-      );
     }
 
-    /* Dropping the red is a cut, not a dissolve: letting it fade out on the
-       card's own transitions runs it back through colours that belong to other
-       states. `is-dealt` stops the card replaying its entrance the moment the
-       shake stops owning `animation`. */
-    function clearWrongMark(card) {
-      card.classList.add("is-clearing", "is-dealt");
-      card.classList.remove("is-wrong");
-      // One reflow with the transitions off, so the new values are simply the
-      // values rather than the far end of an animation.
-      void card.offsetWidth;
-      card.classList.remove("is-clearing");
+    /* ---------------------------------------------------- the answer card --
+       Not a lesson: the finished model, in one look. The picture that was
+       tapped, the pieces it is made of - the ones that count above, all of them
+       numbered below - and the fraction that adds up to.
+
+       Section 1 counts a wrong answer out piece by piece, and there it is
+       right: one melon, one wrong option, once. Here there are four pictures
+       and up to two wrong ones a level, so counting each of them out in turn is
+       a long wait for a child who has already watched it done. So nothing is
+       animated apart from the panel arriving - the pieces are simply there -
+       and the child reads it and closes it.
+       ------------------------------------------------------------------- */
+
+    function buildLesson(data, pieces) {
+      lessonTitle.textContent = `The ${data.name.toLowerCase()} has ${numberWord(pieces.total)} equal pieces`;
+      lessonArt.innerHTML = pages.pictureArt(data.id);
+
+      numeratorTray.style.setProperty("--count", pieces.filled);
+      denominatorTray.style.setProperty("--count", pieces.total);
+      numeratorTray.innerHTML = pages.pieceTrayMarkup(pieces.shape, pieces.filled, false, pieces.tint);
+      denominatorTray.innerHTML = pages.pieceTrayMarkup(pieces.shape, pieces.total, true, pieces.tint);
+      numeratorTray.setAttribute("aria-label", `${numberWord(pieces.filled)} pieces shown`);
+      denominatorTray.setAttribute("aria-label", `${numberWord(pieces.total)} pieces altogether`);
+
+      lessonCardTop.textContent = pieces.filled;
+      lessonCardBottom.textContent = pieces.total;
+      lessonCard.setAttribute("aria-label", pages.fractionWords(pieces.filled, pieces.total));
     }
 
-    function clearAllWrongMarks() {
-      wrongTimers.forEach((timer) => window.clearTimeout(timer));
-      wrongTimers.clear();
-      cards.forEach((card) => {
-        if (card.classList.contains("is-wrong")) clearWrongMark(card);
-      });
+    function explainWrongCard(card, data) {
+      const runId = ++lessonRunId;
+
+      explainedCard = card;
+      refreshCardLocks();
+      buildLesson(data, pages.lessonPieces(data));
+
+      anim.schedule(() => {
+        if (runId !== lessonRunId) return;
+        lesson.setAttribute("aria-hidden", "false");
+        host.classList.add("is-explaining");
+        audio.tone(659.25, 0, 0.3, "sine", 0.06);
+      }, MISTAKE_HOLD);
+
+      // The way out is handed over once the panel has finished arriving, and
+      // not before: a button that is already under the finger as the panel
+      // lands is a panel that can be shut before it has been read.
+      anim.schedule(() => {
+        if (runId !== lessonRunId) return;
+        lessonDone.disabled = false;
+        lessonDone.focus({ preventScroll: true });
+      }, MISTAKE_HOLD + PANEL_OPENING);
+    }
+
+    /* The child has read it, so the picture it was about is done with: it
+       leaves the board, keeping its grid cell so nothing the child is still
+       looking for moves, and the rest of the board is handed back. */
+    function closeLesson() {
+      lessonRunId += 1;
+
+      const explained = explainedCard;
+      explainedCard = null;
+      if (explained) retireCard(explained);
+
+      lessonDone.disabled = true;
+      host.classList.remove("is-explaining");
+      resetLesson();
+      refreshCardLocks();
+
+      const waiting = cards.find((card) => !card.disabled);
+      if (waiting) waiting.focus({ preventScroll: true });
+    }
+
+    // Back to the empty frame pages.js built. The panel is not shown while
+    // `is-explaining` is off, so there is nothing to wait for.
+    function resetLesson() {
+      lesson.setAttribute("aria-hidden", "true");
+      lessonArt.innerHTML = "";
+      numeratorTray.innerHTML = "";
+      denominatorTray.innerHTML = "";
+    }
+
+    /* Explained, and so out of play for good. It keeps its red on the way out -
+       it leaves wearing the verdict it earned - and it keeps its cell, because
+       a board that closes up around a gap moves the pictures the child is
+       still looking for. */
+    function retireCard(card) {
+      retiredCards.add(card);
+      card.classList.add("is-retired");
+      card.disabled = true;
+      card.blur();
     }
 
     /* ------------------------------------------------------- a right pick --
@@ -772,9 +876,6 @@
 
     function markCorrect(card) {
       foundCards.add(card);
-      window.clearTimeout(wrongTimers.get(card));
-      wrongTimers.delete(card);
-      card.classList.remove("is-wrong");
       card.classList.add("is-correct", "is-dealt");
       card.setAttribute("aria-pressed", "true");
       card.disabled = true;
@@ -799,7 +900,6 @@
 
     function completeLevel() {
       completed = true;
-      clearAllWrongMarks();
       cards.forEach((card) => {
         card.disabled = true;
       });
@@ -833,7 +933,7 @@
        being right or wrong: each one only ever tells the truth about itself. */
     function handleCardSelection(event) {
       const card = event.currentTarget;
-      if (cardsLocked || completed || foundCards.has(card)) return;
+      if (cardsLocked || completed || explainedCard || foundCards.has(card) || retiredCards.has(card)) return;
 
       narration.finish();
 
@@ -843,6 +943,9 @@
         markWrong(card);
         audio.wrong(0.82);
         if (data) setFeedback("error", wrongCardMessage(data));
+        // A card with no record behind it cannot be explained, so it is simply
+        // left red - but that is a board built wrong, not a wrong answer.
+        if (data) explainWrongCard(card, data);
         return;
       }
 
@@ -854,11 +957,15 @@
       anim.clearScheduled();
       feedbackTimer = 0;
       narration.reset();
-      wrongTimers.forEach((timer) => window.clearTimeout(timer));
-      wrongTimers.clear();
+      // Any pop-up still opening belongs to the board being put away.
+      lessonRunId += 1;
+      explainedCard = null;
+      resetLesson();
+      lessonDone.disabled = true;
       foundCards.clear();
+      retiredCards.clear();
       completed = false;
-      host.classList.remove("is-complete", "is-next-ready");
+      host.classList.remove("is-complete", "is-next-ready", "is-explaining");
       if (replayButton) replayButton.disabled = true;
       if (lessonNext) lessonNext.disabled = true;
       feedbackPanel.classList.remove("has-feedback", "is-success", "is-error");
@@ -869,7 +976,7 @@
 
       cards.forEach((card) => {
         card.disabled = false;
-        card.classList.remove("is-correct", "is-wrong", "is-clearing", "is-dealt");
+        card.classList.remove("is-correct", "is-wrong", "is-retired", "is-dealt");
         card.setAttribute("aria-pressed", "false");
         card.style.animation = "none";
       });
@@ -889,6 +996,7 @@
 
     cards.forEach((card) => card.addEventListener("click", handleCardSelection));
     setCardsLocked(true);
+    lessonDone.addEventListener("click", closeLesson);
     if (replayButton) replayButton.addEventListener("click", resetLevel);
     if (lessonNext) {
       lessonNext.addEventListener("click", () => {
@@ -905,8 +1013,10 @@
 
       destroy() {
         narration.reset();
-        wrongTimers.forEach((timer) => window.clearTimeout(timer));
-        wrongTimers.clear();
+        // A pop-up part way through opening is abandoned rather than finished:
+        // the runId it was started with will never be current again, so every
+        // step of it that is still queued stops at its own guard.
+        lessonRunId += 1;
         anim.clearScheduled();
         anim.clearConfetti();
         anim.clearBursts();
@@ -1293,26 +1403,40 @@
   }
 
   /* ======================================================= tank lab ======
-     Section 4 is one continuous experiment rather than three disconnected
+     Section 4 is one continuous experiment rather than four disconnected
      questions. The first answer stays on its tank while that tank moves left,
      the second answer stays on the right, and the same two objects then feed
      the collecting tank. Keeping the phases in one controller makes that
      spatial story literal and gives every delayed pour one place to clean up.
+
+     The last of the four steps is the point of the whole lab, and it is asked
+     rather than announced: the water arrives in the collecting tank and the
+     tank wears no reading of it. What fraction has been collected is a
+     question, put in the same shape as the two before it - the tank on the
+     left, two boxes and a pad on the right - and the reading appears only once
+     it has been answered. The sum itself is then written out on the screen
+     after this one; see createTankEquation.
      ====================================================================== */
 
   function createTankFlow(host, page, api) {
+    /* What the lab can run, and it is not a fixed pair of fractions but a
+       shape: two named source tanks, cut the same way, holding water between
+       them that one tank can take. Like fractions are the whole condition -
+       the pour is counted in bands, and bands of different sizes cannot be
+       counted together - and a level that overflows the collecting tank is a
+       level whose last question has no answer. Either is a mistake in
+       pages.js, so it stops here rather than being drawn wrong. */
     const isSupportedWaterLab =
       Array.isArray(page.sources) &&
       page.sources.length === 2 &&
       page.sources[0].id === "a" &&
-      page.sources[0].filled === 1 &&
-      page.sources[0].total === 4 &&
       page.sources[1].id === "b" &&
-      page.sources[1].filled === 2 &&
-      page.sources[1].total === 4;
+      page.sources.every((source) => Number.isInteger(source.filled) && source.filled >= 1) &&
+      page.sources[0].total === page.sources[1].total &&
+      page.sources[0].filled + page.sources[1].filled <= page.sources[0].total;
 
     if (!isSupportedWaterLab) {
-      throw new Error("tankFlow models the fixed 1/4 + 2/4 water experiment.");
+      throw new Error("tankFlow needs two like fractions that fit one tank.");
     }
 
     const lab = host.querySelector("[data-tank-lab]");
@@ -1325,8 +1449,13 @@
     const progress = host.querySelector("[data-progress]");
     const progressLabel = host.querySelector("[data-progress-label]");
     const progressFill = host.querySelector("[data-progress-fill]");
+    /* The one number pad on the board. It is not inside any entry - there are
+       three entries and one pad - so it is looked up here, beside the scene it
+       floats over, and aimed at whichever question is open. */
+    const keypad = host.querySelector("[data-keypad]");
+    const keypadGrip = keypad.querySelector("[data-keypad-grip]");
+    const keypadKeys = [...keypad.querySelectorAll(".tank-key")];
 
-    const sourceData = new Map(page.sources.map((source) => [source.id, source]));
     const units = new Map(
       [...host.querySelectorAll("[data-tank-unit]")].map((unit) => [unit.dataset.tankUnit, unit]),
     );
@@ -1345,28 +1474,50 @@
             form,
             top: form.querySelector('[data-fraction-part="top"]'),
             bottom: form.querySelector('[data-fraction-part="bottom"]'),
-            keys: [...form.querySelectorAll(".tank-key")],
             // Which box the next number goes into, and the only piece of this
             // page's state the child cannot see written down anywhere - so it
             // is drawn on the box itself; see setActiveSlot.
             active: "top",
-            // The pair last read, so the auto-check fires on an answer that
-            // has changed rather than on every keystroke of the same one.
-            checked: "",
           },
         ];
       }),
     );
 
     const total = page.sources[0].total;
+    // What the two sources add up to, and so what stands in the collecting
+    // tank at the end. Both the last question and the pace of the pour are
+    // written from it.
+    const collected = page.sources.reduce((sum, source) => sum + source.filled, 0);
+
+    /* Every tank that has a fraction to be written for it, and what the right
+       answer for that tank is. The two sources are the level's own record; the
+       collecting tank is what they add up to, and it is in this map for one
+       reason - the last step asks about it in exactly the same way as the two
+       steps before it, so it has to be answerable in exactly the same way. */
+    const targets = new Map([
+      ...page.sources.map((source) => [source.id, source]),
+      ["collector", { id: "collector", label: "The collecting tank", filled: collected, total }],
+    ]);
+
     const initialLevels = new Map([
       ...page.sources.map((source) => [source.id, source.filled]),
       ["collector", 0],
     ]);
-    const misses = new Map(page.sources.map((source) => [source.id, 0]));
+    const misses = new Map([...targets.keys()].map((id) => [id, 0]));
+    const LAB_STEPS = 5;
     const PHASE_DELAY = reducedMotion ? 40 : 760;
     const WATER_LEAD = reducedMotion ? 20 : 300;
-    const WATER_STEP = reducedMotion ? 50 : 720;
+    /* A band at a time, whatever the tanks are cut into - so the water is
+       always seen arriving in the countable parts the child just read, rather
+       than jumping to the answer.
+
+       That means the pour is as long as the water is deep, and eleven bands
+       poured at the pace three bands were poured at is a long wait for nothing
+       new. So the beat is the same total run divided by the bands that have to
+       go: three bands keep the 720ms the lab was built around, and a finer
+       level pours quicker rather than longer. The floor is the point at which
+       a band stops reading as a band arriving. */
+    const WATER_STEP = reducedMotion ? 50 : Math.max(240, Math.round(2160 / collected));
     const WATER_SETTLE = reducedMotion ? 30 : 430;
     let state = "identify-a";
     let destroyed = false;
@@ -1378,10 +1529,13 @@
       });
     }
 
+    /* The lab runs over two screens - the four steps here, and the sum written
+       out on the screen after them - so the bar counts all five and does not
+       fill up before the section is over. */
     function setLabProgress(current) {
-      progressLabel.textContent = `${current} of 3`;
-      progressFill.style.width = `${(current / 3) * 100}%`;
-      progress.setAttribute("aria-label", `Water lab step ${current} of 3`);
+      progressLabel.textContent = `${current} of ${LAB_STEPS}`;
+      progressFill.style.width = `${(current / LAB_STEPS) * 100}%`;
+      progress.setAttribute("aria-label", `Water lab step ${current} of ${LAB_STEPS}`);
     }
 
     /* The wheels carry no caption, so what a tap is for is said in the two
@@ -1408,7 +1562,7 @@
       }
       collectorReading.setAttribute(
         "aria-label",
-        fill ? `The collecting tank is ${fill} fourths full` : "The collecting tank is empty",
+        fill ? `The collecting tank is ${fractionWords(fill, total)} full` : "The collecting tank is empty",
       );
     }
 
@@ -1420,14 +1574,18 @@
       unit.querySelectorAll("[data-water-band]").forEach((band) => {
         const number = Number(band.dataset.waterBand);
         band.classList.toggle("is-filled", number <= fill);
+        // The surface belongs to the top of the water, so it moves with it -
+        // see the waterline rule in style.css section 10.
+        band.classList.toggle("is-top", number === fill);
       });
 
       const description = unit.querySelector(`[data-tank-description="${id}"]`);
       if (description) {
-        const label = id === "collector" ? "The collecting tank" : sourceData.get(id).label;
-        description.textContent = filledDescription(label, fill);
+        description.textContent = filledDescription(targets.get(id).label, fill);
       }
-      if (id === "collector") updateCollectorReading(fill);
+      // Deliberately not the collecting tank's reading. That fraction is the
+      // question the last step of the lab asks, so nothing writes it until it
+      // has been answered - see showCollectorReading.
     }
 
     /* A solved tank keeps its answer beside it - the fraction chip is the only
@@ -1439,33 +1597,41 @@
       chip.setAttribute("aria-hidden", visible ? "false" : "true");
     }
 
-    /* A locked entry is inert all the way through: the two boxes and every key
-       of its pad. A tank that has been answered, or has not been reached yet,
-       cannot be typed in, pressed in or dragged into. */
+    /* The collecting tank's reading, and it is earned the same way. The figures
+       are written into it at the moment it is revealed rather than as the water
+       arrives, so the answer is nowhere in the page - not even behind a
+       visibility rule - until the child has given it. */
+    function showCollectorReading(visible) {
+      if (!collectorReading) return;
+      if (visible) updateCollectorReading(collected);
+      collectorReading.classList.toggle("is-visible", visible);
+      collectorReading.setAttribute("aria-hidden", visible ? "false" : "true");
+    }
+
+    /* A locked entry is inert: both of its boxes go dead, and a tank that has
+       been answered or has not been reached yet cannot be typed in or pressed
+       into. The pad follows from that rather than being locked alongside it -
+       it belongs to whichever entry is open, so unlocking one is what turns it
+       on and locking the last one is what puts it away. */
     function lockEntry(entry, locked) {
       entry.top.disabled = locked;
       entry.bottom.disabled = locked;
-      entry.keys.forEach((key) => {
-        key.disabled = locked;
-      });
-      if (locked) endDrag();
+      syncKeypad();
     }
 
     /* ------------------------------------------------------ the number pad --
-       Three ways in, one destination. A number can be dragged out of the pad
-       and dropped on either box, pressed to drop into whichever box is waiting,
-       or typed with a real keyboard - and all three land in writeDigit, so all
-       three are read the same way.
+       One pad, three questions, and it writes into whichever one is open.
+       Which box the digit goes into is `entry.active`, and it is shown on the
+       box rather than only remembered: the waiting box carries the blue ring,
+       so a child who presses 4 knows before pressing it where the 4 is going.
 
-       Which box is waiting is `entry.active`, and it is shown on the box rather
-       than only remembered: the waiting box carries the blue ring, so a child
-       who presses 4 knows before pressing it where the 4 is going to go.
+       Nothing is read until it is entered. A digit lands in a box, the box can
+       be corrected as often as the child likes, and the fraction is only
+       submitted by the pad's Enter key - or by the Enter key of a real
+       keyboard, which is the same thing said another way. So a denominator of
+       two or three figures is never marked wrong halfway through being
+       written: its digits gather in the box until Enter is pressed.
        ---------------------------------------------------------------------- */
-
-    const AUTO_CHECK_DELAY = reducedMotion ? 60 : 420;
-    const DRAG_THRESHOLD = 7;
-    let autoCheckTimer = 0;
-    let drag = null;
 
     function slotOf(entry, part) {
       return part === "bottom" ? entry.bottom : entry.top;
@@ -1486,165 +1652,268 @@
       });
     }
 
-    /* Both boxes hold a digit, so the answer is read - no button, and no
-       keystroke to say "done". The short wait is there so the second figure of
-       a two-figure denominator is not marked wrong before it has been written,
-       and so a dropped number is seen to land before the verdict lands on it;
-       every fresh change restarts it. */
-    function queueAutoCheck(id) {
-      window.clearTimeout(autoCheckTimer);
-      if (state !== `identify-${id}`) return;
-      const entry = entries.get(id);
-      const top = entry.top.value.trim();
-      const bottom = entry.bottom.value.trim();
-      if (!top || !bottom) return;
-      if (`${top}/${bottom}` === entry.checked) return;
-      autoCheckTimer = window.setTimeout(() => {
-        if (!destroyed) readAnswer(id);
-      }, AUTO_CHECK_DELAY);
+    /* The question the pad is pointed at, which is simply the one entry that is
+       not locked. There is never more than one - the stage rules only ever show
+       one set of boxes - so the pad needs no state of its own to know it. */
+    function openEntryId() {
+      for (const [id, entry] of entries) {
+        if (!entry.top.disabled) return id;
+      }
+      return "";
+    }
+
+    /* The pad is on when there is a question open and away when there is not,
+       and that is the whole of its visibility: it arrives with the first set of
+       boxes and goes when the last fraction has been entered. */
+    function syncKeypad() {
+      const open = openEntryId();
+      keypadKeys.forEach((key) => {
+        key.disabled = !open;
+      });
+      keypadGrip.disabled = !open;
+      keypad.classList.toggle("is-idle", !open);
+      if (!open) endPadDrag();
+      else if (!padPlaced) restKeypad();
+    }
+
+    /* How many figures one box holds. A number of more than one figure has to
+       be writable - a tank cut into twelve is a twelve on the bottom - so a
+       digit joins what is already in the box rather than taking its place.
+       Three is the ceiling: it is more than any fraction on this board asks
+       for, and a box has to stop somewhere. */
+    const MAX_DIGITS = 3;
+
+    /* Every write to a box goes through here, so what the box is carrying is
+       always known to the stylesheet: the figures are set smaller as they
+       multiply, and three of them still fit inside the same box. */
+    function setSlotValue(input, value) {
+      input.value = value;
+      input.dataset.len = String(value.length);
     }
 
     function writeDigit(entry, id, part, digit) {
       const input = slotOf(entry, part);
       if (input.disabled) return;
-      input.value = digit;
-      entry.form.classList.remove("is-wrong");
-
       const box = slotBoxOf(entry, part);
+
+      /* A full box refuses the press rather than pushing its first figure out
+         to make room - a number disappearing unasked is worse than a key that
+         does nothing - and says so with the same shake the rest of the page
+         uses for "not that one". */
+      if (input.value.length >= MAX_DIGITS) {
+        box.classList.remove("is-full");
+        void box.offsetWidth;
+        box.classList.add("is-full");
+        return;
+      }
+
+      // A lone nought is a number on its own but never the front of a longer
+      // one, so the next figure replaces it instead of standing behind it.
+      setSlotValue(input, input.value === "0" ? digit : input.value + digit);
+      entry.form.classList.remove("is-wrong", "is-incomplete");
+      box.classList.remove("is-full");
+
       box.classList.remove("is-filling");
       void box.offsetWidth;
       box.classList.add("is-filling");
 
-      // The next number goes to the empty box if there is one, and otherwise
-      // stays where this one went, so a second press corrects it in place.
-      setActiveSlot(entry, slotOf(entry, otherPart(part)).value ? part : otherPart(part));
-      queueAutoCheck(id);
+      /* The box being written stays the box being written, so 1 then 2 is a
+         twelve rather than one over two. It hands on by itself only when it is
+         full and the other box is still empty; otherwise the child crosses
+         between the boxes by pressing one, or with Enter - see enterAnswer. */
+      if (input.value.length >= MAX_DIGITS && !slotOf(entry, otherPart(part)).value) {
+        setActiveSlot(entry, otherPart(part));
+      }
     }
 
-    function pressKey(id, digit) {
+    function pressKey(digit) {
+      const id = openEntryId();
+      if (!id) return;
       const entry = entries.get(id);
-      if (entry.top.disabled) return;
       writeDigit(entry, id, entry.active, digit);
     }
 
-    function eraseDigit(id) {
+    function eraseDigit() {
+      const id = openEntryId();
+      if (!id) return;
       const entry = entries.get(id);
-      if (entry.top.disabled) return;
-      window.clearTimeout(autoCheckTimer);
-      // Erase the box that is waiting, and if that one is already empty, the
-      // other - so the eraser is never a key that does nothing.
+      // Erase in the box that is waiting, and if that one is already empty, in
+      // the other - so the eraser is never a key that does nothing. One figure
+      // goes at a time, because that is how they were written.
       const part = slotOf(entry, entry.active).value ? entry.active : otherPart(entry.active);
-      slotOf(entry, part).value = "";
-      entry.form.classList.remove("is-wrong");
+      const input = slotOf(entry, part);
+      setSlotValue(input, input.value.slice(0, -1));
+      slotBoxOf(entry, part).classList.remove("is-full");
+      entry.form.classList.remove("is-wrong", "is-incomplete");
       setActiveSlot(entry, part);
     }
 
-    /* ------------------------------------------------------ picking one up --
-       Pointer events rather than HTML5 drag and drop, because this game is
-       played on a tablet as much as with a mouse and native drag never fires
-       for a finger. What is carried is a copy of the tile appended to <body>,
-       the way a slice in flight is - so it is not clipped by the pad it came
-       out of - while the tile left behind dims in its place.
-
-       A press that never travelled is not a drag, it is a press: under the
-       threshold, pointerup writes into the waiting box instead.
-       ---------------------------------------------------------------------- */
-
-    function moveGhost(x, y) {
-      if (!drag) return;
-      drag.ghost.style.transform =
-        `translate(${x - drag.width / 2}px, ${y - drag.height / 2}px) rotate(-4deg) scale(1.12)`;
-    }
-
-    function highlightTarget(entry, part) {
-      ["top", "bottom"].forEach((name) => {
-        slotBoxOf(entry, name).classList.toggle("is-target", name === part);
-      });
-    }
-
-    // The carried tile has no pointer events of its own, so what is under the
-    // finger is the board rather than the thing being dragged over it.
-    function slotUnderPoint(entry, x, y) {
-      const found = document.elementFromPoint(x, y);
-      const box = found && found.closest ? found.closest(".tank-slot") : null;
-      if (!box || !entry.form.contains(box)) return "";
-      return box.dataset.slot;
-    }
-
-    function beginDrag(id, key, event) {
-      if (drag || key.disabled || event.button > 0) return;
-      const digit = key.dataset.keyDigit;
-      if (!digit) return;
-
-      const rect = key.getBoundingClientRect();
-      const ghost = document.createElement("div");
-      ghost.className = "tank-key-ghost";
-      ghost.textContent = digit;
-      ghost.style.width = `${rect.width}px`;
-      ghost.style.height = `${rect.height}px`;
-      // Sized and coloured off the tile it left, digit and all, so what is in
-      // the air is that tile rather than a stand-in for it.
-      const face = window.getComputedStyle(key);
-      ghost.style.fontSize = face.fontSize;
-      ghost.style.setProperty("--key-tint", face.getPropertyValue("--key-tint").trim());
-      ghost.style.setProperty("--key-bar", face.getPropertyValue("--key-bar").trim());
-      document.body.append(ghost);
-
-      drag = {
-        id,
-        entry: entries.get(id),
-        key,
-        digit,
-        ghost,
-        pointerId: event.pointerId,
-        width: rect.width,
-        height: rect.height,
-        startX: event.clientX,
-        startY: event.clientY,
-        moved: false,
-      };
-      moveGhost(event.clientX, event.clientY);
-      key.classList.add("is-lifted");
-      // Capture, so the numbers keep following a finger that has already left
-      // the tile it started on.
-      if (key.setPointerCapture) key.setPointerCapture(event.pointerId);
-    }
-
-    function moveDrag(event) {
-      if (!drag || event.pointerId !== drag.pointerId) return;
-      const travelled = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-      if (!drag.moved && travelled < DRAG_THRESHOLD) return;
-      if (!drag.moved) {
-        drag.moved = true;
-        drag.ghost.classList.add("is-carried");
-      }
-      moveGhost(event.clientX, event.clientY);
-      highlightTarget(drag.entry, slotUnderPoint(drag.entry, event.clientX, event.clientY));
-    }
-
-    /* The end of a carry: on pointerup, on pointercancel, and whenever an
-       entry is locked out from under a drag that is still in the air. Only a
-       pointerup writes anything - a cancelled carry puts the number back. */
-    function endDrag(event) {
-      if (!drag) return;
-      if (event && event.pointerId !== undefined && event.pointerId !== drag.pointerId) return;
-
-      const { id, entry, key, digit, ghost, moved, pointerId } = drag;
-      drag = null;
-      ghost.remove();
-      key.classList.remove("is-lifted");
-      if (key.hasPointerCapture && key.hasPointerCapture(pointerId)) {
-        key.releasePointerCapture(pointerId);
-      }
-      highlightTarget(entry, "");
-
-      if (!event || event.type !== "pointerup") return;
-      if (!moved) {
-        pressKey(id, digit);
+    /* The Enter key, and the only way a fraction is submitted. It is also how
+       a number is finished: a box holds as many figures as are pressed into it,
+       so Enter on one written box and one empty one moves to the empty one
+       instead of reading the fraction. A half-written fraction is not a mistake
+       to be marked either - it is not an answer yet - so nothing is scored, the
+       boxes keep their own colour, and the miss count is untouched. */
+    function enterAnswer() {
+      const id = openEntryId();
+      if (!id) return;
+      const entry = entries.get(id);
+      const top = entry.top.value.trim();
+      const bottom = entry.bottom.value.trim();
+      if (!top || !bottom) {
+        const part = top ? "bottom" : "top";
+        /* One box written and the other still empty is not half a mistake - it
+           is a child who has finished a number - so Enter carries them to the
+           empty box and says what goes in it. That is how a number of two or
+           three figures is left: the pad no longer moves on by itself after the
+           first press, so Enter is the key that says "this one is finished". */
+        if (top || bottom) {
+          setActiveSlot(entry, part);
+          slotOf(entry, part).focus({ preventScroll: true });
+          announce(
+            part === "bottom"
+              ? "Now write the number under the line."
+              : "Now write the number above the line.",
+          );
+          return;
+        }
+        entry.form.classList.remove("is-incomplete");
+        void entry.form.offsetWidth;
+        entry.form.classList.add("is-incomplete");
+        setActiveSlot(entry, part);
+        announce("Write a number in both boxes, then press Enter.");
         return;
       }
-      const part = slotUnderPoint(entry, event.clientX, event.clientY);
-      if (part) writeDigit(entry, id, part, digit);
+      readAnswer(id);
+    }
+
+    /* ------------------------------------------------ moving the pad about --
+       The pad is the one thing on this board that is dragged, and it is dragged
+       as a whole: held by the grip along its top - or by any bare part of the
+       pad that is not a key - and set down wherever it is let go, anywhere on
+       the screen. The digits are not carried any more; they are pressed.
+
+       It is positioned `fixed` and moved by `transform`, so where it is put is
+       a place on the screen rather than a place in the board, and it does not
+       travel when the tanks move from one stage to the next. Pointer events
+       rather than HTML5 drag and drop, because this game is played on a tablet
+       as much as with a mouse and native drag never fires for a finger.
+       ---------------------------------------------------------------------- */
+
+    // How far the pad may be pushed off the edge, which is not at all: a pad
+    // half off the screen is a pad that cannot be picked up again.
+    const PAD_EDGE = 8;
+    // One press of an arrow key, for moving the pad without a pointer.
+    const PAD_NUDGE = 18;
+    // Whether the pad has a place on the screen at all, and whether that place
+    // is one the child chose. An untouched pad is re-parked when the screen
+    // changes shape; a pad that has been put somewhere stays put.
+    let padPlaced = false;
+    let padMoved = false;
+    let padPos = { x: 0, y: 0 };
+    let padDrag = null;
+
+    function clampPad(x, y) {
+      const rect = keypad.getBoundingClientRect();
+      const maxX = Math.max(PAD_EDGE, window.innerWidth - rect.width - PAD_EDGE);
+      const maxY = Math.max(PAD_EDGE, window.innerHeight - rect.height - PAD_EDGE);
+      return {
+        x: Math.min(Math.max(x, PAD_EDGE), maxX),
+        y: Math.min(Math.max(y, PAD_EDGE), maxY),
+      };
+    }
+
+    function movePad(x, y) {
+      padPos = clampPad(x, y);
+      keypad.style.transform = `translate(${padPos.x}px, ${padPos.y}px)`;
+    }
+
+    /* Where the pad stands before anyone has moved it: the bottom right of the
+       board, clear of the tanks on the left and of the two boxes above it, and
+       within a thumb's reach of the corner a tablet is held by. Once the child
+       has moved it, this is never called again - where they put it is where it
+       stays for the rest of the lab. */
+    function restKeypad() {
+      const board = lab.getBoundingClientRect();
+      const pad = keypad.getBoundingClientRect();
+      if (!pad.width) return;
+      padPlaced = true;
+      movePad(board.right - pad.width - 12, board.bottom - pad.height - 8);
+    }
+
+    function beginPadDrag(event) {
+      if (padDrag || event.button > 0 || keypadGrip.disabled) return;
+      const rect = keypad.getBoundingClientRect();
+      padDrag = {
+        pointerId: event.pointerId,
+        // Held at the point it was taken hold of, so the pad does not jump
+        // under the finger the moment it is picked up.
+        grabX: event.clientX - rect.left,
+        grabY: event.clientY - rect.top,
+      };
+      padPlaced = true;
+      padMoved = true;
+      keypad.classList.add("is-dragging");
+      /* Capture, so the pad keeps following a finger that has already left it.
+         Guarded, because a browser that will not give the capture must leave a
+         drag that is merely less forgiving rather than no drag at all. */
+      try {
+        if (keypadGrip.setPointerCapture) keypadGrip.setPointerCapture(event.pointerId);
+      } catch (unused) {
+        /* no capture, so the pad follows only while the pointer is over it */
+      }
+      event.preventDefault();
+    }
+
+    function movePadDrag(event) {
+      if (!padDrag || event.pointerId !== padDrag.pointerId) return;
+      movePad(event.clientX - padDrag.grabX, event.clientY - padDrag.grabY);
+    }
+
+    /* The end of a carry: on pointerup, on pointercancel, and whenever the pad
+       is put away from under a drag that is still in the air. */
+    function endPadDrag(event) {
+      if (!padDrag) return;
+      if (event && event.pointerId !== undefined && event.pointerId !== padDrag.pointerId) return;
+      const { pointerId } = padDrag;
+      padDrag = null;
+      keypad.classList.remove("is-dragging");
+      try {
+        if (keypadGrip.hasPointerCapture && keypadGrip.hasPointerCapture(pointerId)) {
+          keypadGrip.releasePointerCapture(pointerId);
+        }
+      } catch (unused) {
+        /* the capture has already gone, which is the state this wanted */
+      }
+    }
+
+    // The same move without a pointer: the grip takes the arrow keys, so a pad
+    // in the way can be shifted by a child who is not using a finger or mouse.
+    const PAD_ARROWS = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+
+    function nudgePad(event) {
+      const step = PAD_ARROWS[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const far = event.shiftKey ? 3 : 1;
+      padPlaced = true;
+      padMoved = true;
+      movePad(padPos.x + step[0] * PAD_NUDGE * far, padPos.y + step[1] * PAD_NUDGE * far);
+    }
+
+    // The screen has changed shape under the pad, so it is brought back inside
+    // it - kept where it was put, only no longer hanging off an edge.
+    function repositionPad() {
+      if (padMoved && padPlaced) {
+        movePad(padPos.x, padPos.y);
+        return;
+      }
+      restKeypad();
     }
 
     function focusLater(element, delay = PHASE_DELAY) {
@@ -1654,7 +1923,7 @@
     }
 
     function validationMessage(id, topText, bottomText) {
-      const expected = sourceData.get(id);
+      const expected = targets.get(id);
       const validTop = /^\d+$/.test(topText);
       const validBottom = /^\d+$/.test(bottomText);
       const top = validTop ? Number(topText) : NaN;
@@ -1670,12 +1939,16 @@
       if (top === expected.filled && bottom === expected.total) return { correct: true };
 
       // Equivalent fractions are mathematically right, but this experiment
-      // needs fourths so the two like fractions can be combined band by band.
+      // needs the tank's own parts so the two like fractions can be combined
+      // band by band.
       if (top * expected.total === expected.filled * bottom) {
+        const parts = fractionWords(2, expected.total);
         return {
           correct: false,
           focus: "bottom",
-          message: `That is equal, but write it in fourths so the tanks can be combined.`,
+          message: id === "collector"
+            ? `That is equal, but write it in ${parts}, the way the two tanks above it are written.`
+            : `That is equal, but write it in ${parts} so the tanks can be combined.`,
         };
       }
       if (bottom !== expected.total) {
@@ -1708,13 +1981,13 @@
         anim.schedule(() => unit.classList.remove("is-counting"), reducedMotion ? 30 : 1600);
       }
 
-      /* There is no button to press again, so the box the mistake is in is
-         emptied and left waiting: the next number - dropped, pressed or typed
-         - goes straight into it, and the answer is read again the moment both
-         boxes are full. */
+      /* The box the mistake is in is emptied and left waiting, so the next
+         number - pressed or typed - goes straight into it and the fraction can
+         be entered again without anything else being cleared first. */
       const part = verdict.focus === "bottom" ? "bottom" : "top";
       const target = slotOf(entry, part);
-      target.value = "";
+      setSlotValue(target, "");
+      slotBoxOf(entry, part).classList.remove("is-full");
       setActiveSlot(entry, part);
       target.focus({ preventScroll: true });
     }
@@ -1725,7 +1998,7 @@
       lab.dataset.stage = "tank-b";
       setLabProgress(2);
       lockEntry(entries.get("b"), false);
-      announce("Tank A is one fourth full. Now find the fraction in Tank B.");
+      announce(`Tank A is ${fractionWords(page.sources[0].filled, total)} full. Now find the fraction in Tank B.`);
       focusLater(entries.get("b").top);
     }
 
@@ -1742,31 +2015,36 @@
       focusLater(taps.get("a"));
     }
 
+    /* What follows a fraction being accepted, by the tank it was about: the
+       first hands on to the second, the second to the pour, and the collecting
+       tank - which is not in here - ends the lab. */
+    const AFTER_ANSWER = { a: () => moveToTankB(), b: () => prepareCombine() };
+
     function acceptFraction(id, entry) {
-      const source = sourceData.get(id);
+      const target = targets.get(id);
       state = `solved-${id}`;
       lockEntry(entry, true);
       entry.form.classList.remove("is-wrong");
       entry.form.classList.add("is-correct");
-      showAnswerChip(id, true);
+      if (id === "collector") showCollectorReading(true);
+      else showAnswerChip(id, true);
       units.get(id).classList.add("is-solved");
       audio.correct(0.74);
-      announce(`${source.label} is ${source.filled} fourth${source.filled === 1 ? "" : "s"} full.`);
+      announce(`${target.label} is ${fractionWords(target.filled, total)} full.`);
 
-      anim.schedule(id === "a" ? moveToTankB : prepareCombine, PHASE_DELAY);
+      anim.schedule(AFTER_ANSWER[id] || completeExperiment, PHASE_DELAY);
     }
 
-    /* The answer is read, not submitted. Every route in - a dropped tile, a
-       pressed key, a typed digit, the Enter key on a real keyboard - ends here
-       once both boxes hold a digit, and the pair is remembered so the same
-       answer is never marked twice over. */
+    /* The answer is submitted, not overheard. Every route in - the pad's Enter
+       key, the Enter key of a real keyboard, the form being submitted by a
+       browser that insists on it - ends here, and nothing else does: a fraction
+       is read when the child says it is finished and at no other moment. */
     function readAnswer(id) {
       if (state !== `identify-${id}`) return;
       const entry = entries.get(id);
       const top = entry.top.value.trim();
       const bottom = entry.bottom.value.trim();
       if (!top || !bottom) return;
-      entry.checked = `${top}/${bottom}`;
 
       // Answered, so the voice stops mid-sentence and the banner folds - the
       // child is past the question, as in every other section.
@@ -1788,75 +2066,98 @@
       taps.get("b").disabled = false;
       setTapText("a", "The left tank is empty", "The left tank's tap is open and the tank is empty");
       setTapText("b", "Open the right tap", "Open the right tank's tap");
-      announce("Tank A is empty. The collecting tank is one fourth full. Now open the right tap for Tank B.");
+      announce(
+        `Tank A is empty. The collecting tank is ${fractionWords(page.sources[0].filled, total)} full. Now open the right tap for Tank B.`,
+      );
       taps.get("b").focus({ preventScroll: true });
+    }
+
+    /* One tank emptying into another, a band at a time. The two pours are the
+       same movement over different water, so they are the same function: the
+       source gives up a band and the collecting tank takes one, as many times
+       as the source has bands to give. The total therefore grows 1, 2, 3 -
+       counted in the very parts the child has just read - rather than jumping
+       from a source to the answer.
+
+       `standing` is what is already in the collecting tank when the pour
+       starts, so the second pour carries on counting from where the first one
+       left off instead of starting again at one. */
+    function pour(id, standing, after) {
+      const source = targets.get(id);
+      const tap = taps.get(id);
+      const side = id === "a" ? "left" : "right";
+      state = `pouring-${id}`;
+      tap.disabled = true;
+      tap.classList.add("is-open");
+      setTapText(id, "Pouring...", `The ${side} tank is pouring into the collecting tank`);
+      pipes.get(id).classList.add("is-flowing");
+      lab.classList.add("is-pouring");
+      audio.startWater(0.42);
+
+      for (let band = 1; band <= source.filled; band += 1) {
+        anim.schedule(() => {
+          if (destroyed || state !== `pouring-${id}`) return;
+          setTankFill(id, source.filled - band);
+          setTankFill("collector", standing + band);
+        }, WATER_LEAD + WATER_STEP * (band - 1));
+      }
+
+      // A band's worth of dwell on the last of them before the pour is called
+      // finished, so the water is seen standing where it landed.
+      anim.schedule(after, WATER_LEAD + WATER_STEP * source.filled + WATER_SETTLE);
     }
 
     function pourLeft() {
       if (state !== "await-a") return;
-      state = "pouring-a";
-      taps.get("a").disabled = true;
-      taps.get("a").classList.add("is-open");
-      setTapText("a", "Pouring...", "The left tank is pouring into the collecting tank");
-      pipes.get("a").classList.add("is-flowing");
-      lab.classList.add("is-pouring");
-      audio.startWater(0.42);
-
-      anim.schedule(() => {
-        if (destroyed || state !== "pouring-a") return;
-        setTankFill("a", 0);
-        setTankFill("collector", 1);
-      }, WATER_LEAD);
-      anim.schedule(finishLeftPour, WATER_LEAD + WATER_STEP + WATER_SETTLE);
+      pour("a", 0, finishLeftPour);
     }
 
-    function completeExperiment() {
+    /* Both tanks are empty and the water has arrived - and that is where the
+       pouring stops and the last question starts. Nothing is announced here:
+       the plumbing folds away, the collecting tank comes forward with the two
+       spent sources above it, and the same two boxes and pad the child has
+       used twice already arrive beside it. What is standing in that tank is
+       the question, so the tank wears no reading of it. */
+    function askCollector() {
       if (destroyed || state !== "pouring-b") return;
-      state = "complete";
+      state = "identify-collector";
       audio.stopWater();
       pipes.get("b").classList.remove("is-flowing");
       pipes.get("b").classList.add("is-used");
       lab.classList.remove("is-pouring");
       setTapText("b", "The right tank is empty", "The right tank's tap is open and the tank is empty");
+      lab.dataset.stage = "collect";
+      setLabProgress(4);
+      lockEntry(entries.get("collector"), false);
+      announce(
+        "Both tanks have poured into the collecting tank. What fraction of the collecting tank is filled?",
+      );
+      focusLater(entries.get("collector").top);
+    }
+
+    /* The collecting tank has been read, so the experiment is over: the water
+       stands where it stands, the fraction the child wrote is beside it - and
+       the same sum written out in figures follows straight on. There is no
+       confetti and no button to press here: the reading is allowed to stand
+       for a beat, and then the next step arrives on its own. */
+    function completeExperiment() {
+      if (destroyed) return;
+      state = "complete";
       lab.dataset.stage = "complete";
-      host.classList.add("is-complete", "is-next-ready");
+      host.classList.add("is-complete");
       if (replayButton) replayButton.disabled = false;
-      if (lessonNext) lessonNext.disabled = false;
-      announce("Great! One fourth plus two fourths equals three fourths.");
-      audio.correct(0.82);
+      announce(
+        `Great! ${fractionWords(page.sources[0].filled, total)} plus ${fractionWords(page.sources[1].filled, total)} equals ${fractionWords(collected, total)}.`,
+      );
       anim.schedule(() => {
         if (destroyed) return;
-        audio.celebrate(0.38);
-        anim.confetti();
-        const wayOn = replayButton || lessonNext;
-        if (wayOn) wayOn.focus({ preventScroll: true });
-      }, reducedMotion ? 30 : 420);
+        api.advance();
+      }, reducedMotion ? 200 : 900);
     }
 
     function pourRight() {
       if (state !== "await-b") return;
-      state = "pouring-b";
-      taps.get("b").disabled = true;
-      taps.get("b").classList.add("is-open");
-      setTapText("b", "Pouring...", "The right tank is pouring into the collecting tank");
-      pipes.get("b").classList.add("is-flowing");
-      lab.classList.add("is-pouring");
-      audio.startWater(0.42);
-
-      // Tank B's two equal bands arrive as two visible beats: 1/4 + 1/4,
-      // then one more 1/4. The total therefore grows 1, 2, 3 rather than
-      // jumping from the first source straight to the answer.
-      anim.schedule(() => {
-        if (destroyed || state !== "pouring-b") return;
-        setTankFill("b", 1);
-        setTankFill("collector", 2);
-      }, WATER_LEAD);
-      anim.schedule(() => {
-        if (destroyed || state !== "pouring-b") return;
-        setTankFill("b", 0);
-        setTankFill("collector", 3);
-      }, WATER_LEAD + WATER_STEP);
-      anim.schedule(completeExperiment, WATER_LEAD + WATER_STEP * 2 + WATER_SETTLE);
+      pour("b", page.sources[0].filled, askCollector);
     }
 
     function resetExperiment() {
@@ -1873,18 +2174,17 @@
       host.classList.remove("is-complete", "is-next-ready");
 
       initialLevels.forEach((fill, id) => setTankFill(id, fill));
-      window.clearTimeout(autoCheckTimer);
-      endDrag();
-      page.sources.forEach((source) => {
-        const entry = entries.get(source.id);
+      endPadDrag();
+      // All three questions, the collecting tank's included, back to unasked.
+      entries.forEach((entry, id) => {
         entry.form.reset();
-        entry.form.classList.remove("is-correct", "is-wrong");
-        entry.checked = "";
+        entry.form.classList.remove("is-correct", "is-wrong", "is-incomplete");
         setActiveSlot(entry, "top");
-        lockEntry(entry, source.id !== "a");
-        showAnswerChip(source.id, false);
-        units.get(source.id).classList.remove("is-solved", "is-counting");
+        lockEntry(entry, id !== "a");
+        showAnswerChip(id, false);
+        units.get(id).classList.remove("is-solved", "is-counting");
       });
+      showCollectorReading(false);
 
       taps.forEach((tap) => {
         tap.disabled = true;
@@ -1914,13 +2214,11 @@
     });
 
     entries.forEach((entry, id) => {
-      // Nothing submits this form any more - there is no button in it to do so,
-      // and a form of two text boxes is not implicitly submitted by Enter
-      // either. Kept all the same, so a browser that does submit it is answered
-      // rather than reloading the game.
+      // The form has no submit button of its own, and a form of two text boxes
+      // is not implicitly submitted by Enter either. Kept all the same, so a
+      // browser that does submit it is answered rather than reloading the game.
       entry.form.addEventListener("submit", (event) => {
         event.preventDefault();
-        window.clearTimeout(autoCheckTimer);
         readAnswer(id);
       });
 
@@ -1930,42 +2228,60 @@
         // where the child has just pointed.
         input.addEventListener("focus", () => setActiveSlot(entry, part));
         input.addEventListener("pointerdown", () => setActiveSlot(entry, part));
+        // A real keyboard writes into the same box under the same rules: digits
+        // only, and no more of them than the pad itself would let in.
+        setSlotValue(input, input.value.replace(/[^0-9]/g, "").slice(0, MAX_DIGITS));
         input.addEventListener("input", () => {
-          input.value = input.value.replace(/[^0-9]/g, "");
-          entry.form.classList.remove("is-wrong");
-          queueAutoCheck(id);
+          setSlotValue(input, input.value.replace(/[^0-9]/g, "").slice(0, MAX_DIGITS));
+          entry.form.classList.remove("is-wrong", "is-incomplete");
         });
-        // Enter is a child saying "read it now", so the wait is cut short and
-        // the answer is read on the spot.
+        // A real keyboard's Enter is the pad's Enter key by another name, so it
+        // goes through the same gate - half-written fractions included.
         input.addEventListener("keydown", (event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
-          window.clearTimeout(autoCheckTimer);
-          readAnswer(id);
+          enterAnswer();
         });
-      });
-
-      entry.keys.forEach((key) => {
-        const digit = key.dataset.keyDigit;
-        if (!digit) {
-          key.addEventListener("click", () => eraseDigit(id));
-          return;
-        }
-        key.addEventListener("pointerdown", (event) => beginDrag(id, key, event));
-        key.addEventListener("pointermove", moveDrag);
-        key.addEventListener("pointerup", endDrag);
-        key.addEventListener("pointercancel", endDrag);
-        // A pointer press is answered by endDrag, so the click it also fires
-        // is ignored; a keyboard press fires nothing else, and detail 0 is how
-        // that one is told apart.
-        key.addEventListener("click", (event) => {
-          if (!event.detail) pressKey(id, digit);
-        });
-        key.addEventListener("dragstart", (event) => event.preventDefault());
       });
 
       setActiveSlot(entry, "top");
     });
+
+    /* The pad, wired once because there is one of it. A key is pressed and
+       nothing more - no carry, no drop target - so `click` is the whole of it,
+       and a finger, a mouse and the space bar all arrive the same way. */
+    keypadKeys.forEach((key) => {
+      key.addEventListener("dragstart", (event) => event.preventDefault());
+      if (key.dataset.keyEnter !== undefined) {
+        key.addEventListener("click", enterAnswer);
+        return;
+      }
+      if (key.dataset.keyErase !== undefined) {
+        key.addEventListener("click", eraseDigit);
+        return;
+      }
+      key.addEventListener("click", () => pressKey(key.dataset.keyDigit));
+    });
+
+    keypadGrip.addEventListener("pointerdown", beginPadDrag);
+    keypadGrip.addEventListener("pointermove", movePadDrag);
+    keypadGrip.addEventListener("pointerup", endPadDrag);
+    keypadGrip.addEventListener("pointercancel", endPadDrag);
+    keypadGrip.addEventListener("keydown", nudgePad);
+    keypadGrip.addEventListener("dragstart", (event) => event.preventDefault());
+    /* Any bare part of the pad is a grip too - the border, the gaps between the
+       keys, the strip under the Enter key - so the pad can be picked up without
+       aiming at the bar along its top. A key is not, which is what the guard
+       is: a press on a digit writes a digit. */
+    keypad.addEventListener("pointerdown", (event) => {
+      if (event.target.closest(".tank-key, [data-keypad-grip]")) return;
+      beginPadDrag(event);
+    });
+    keypad.addEventListener("pointermove", movePadDrag);
+    keypad.addEventListener("pointerup", endPadDrag);
+    keypad.addEventListener("pointercancel", endPadDrag);
+    // The board has changed shape, so the pad is brought back inside it.
+    window.addEventListener("resize", repositionPad);
 
     taps.get("a").addEventListener("click", pourLeft);
     taps.get("b").addEventListener("click", pourRight);
@@ -1979,8 +2295,7 @@
 
     // Everything except the first entry starts inert even before its CSS
     // phase hides it, so tabbing cannot reach a future step.
-    lockEntry(entries.get("a"), false);
-    lockEntry(entries.get("b"), true);
+    entries.forEach((entry, id) => lockEntry(entry, id !== "a"));
     setLabProgress(1);
     if (replayButton) replayButton.disabled = true;
     if (lessonNext) lessonNext.disabled = true;
@@ -1989,6 +2304,10 @@
       enter() {
         host.classList.add("is-ready", "is-listening");
         announce("What fraction of Tank A is filled?");
+        /* The pad cannot be given a resting place until the board has one -
+           before this the lab has no size to measure - so it is parked on the
+           frame after the page is on stage. */
+        window.requestAnimationFrame(repositionPad);
         // Waits on the scene fading in: a voice talking over a board that is
         // not there yet is the one thing this is meant to avoid.
         narration.startWhenVisible();
@@ -1996,8 +2315,8 @@
 
       destroy() {
         destroyed = true;
-        window.clearTimeout(autoCheckTimer);
-        endDrag();
+        endPadDrag();
+        window.removeEventListener("resize", repositionPad);
         narration.reset();
         anim.clearScheduled();
         anim.clearConfetti();
@@ -2008,11 +2327,229 @@
     };
   }
 
+  /* ================================================ the sum, written out ==
+     The screen the water lab hands the child on to, and the one thing it does
+     is write the experiment down.
+
+     Nothing here is answered. The child has already read all three tanks - two
+     of them before the pour and the collecting one after it - so this screen
+     has no boxes, no pad and no verdict. What it has is the sentence those
+     three answers make, built one column at a time: the first tank and its
+     fraction, then the plus, then the second tank and its fraction, then the
+     equals, then the tank the water arrived in with the two numerators added
+     over the denominator that never changed.
+
+     Five beats, in that order, because the order is the lesson: the child sees
+     a fraction go under each tank before either sign appears, so the signs land
+     on a picture that already means something.
+
+     And then a sixth, which is the answer: the `1` and the `2` in the last
+     numerator slide together, the plus closes up between them, and where the
+     two of them met a `3` arrives. That movement is the whole point of the
+     screen - two numerators becoming one over a denominator that never changed
+     - so it is given a beat of its own at the end rather than being the state
+     the last column happens to arrive in.
+     ====================================================================== */
+
+  function createTankEquation(host, page, api) {
+    const [left, right] = page.terms;
+    const total = left.total;
+    const sum = left.filled + right.filled;
+
+    const live = host.querySelector("[data-equation-live]");
+    const grid = host.querySelector("[data-equation-grid]");
+    const sumBox = host.querySelector("[data-equation-sum]");
+    const totalFraction = host.querySelector("[data-total-fraction]");
+    const replayButton = host.querySelector("[data-replay]");
+    const lessonNext = host.querySelector("[data-lesson-next]");
+    const progress = host.querySelector("[data-progress]");
+    const progressLabel = host.querySelector("[data-progress-label]");
+    const progressFill = host.querySelector("[data-progress-fill]");
+
+    /* One entry per column of the sentence, holding both of that column's
+       cells - the tank above and the figures below - so a beat of the reveal
+       is one name rather than two elements that have to be kept in step. */
+    const columns = new Map();
+    host.querySelectorAll("[data-reveal]").forEach((cell) => {
+      const name = cell.dataset.reveal;
+      if (!columns.has(name)) columns.set(name, []);
+      columns.get(name).push(cell);
+    });
+
+    /* The five beats. `note` is the step's place in a rising scale, so the
+       sentence is heard being built as well as seen - and `said` is the same
+       step for a screen reader, which gets the sentence a phrase at a time
+       rather than all at once at the end. */
+    const fraction = (filled) => pages.fractionWords(filled, total);
+    const STEPS = [
+      { name: "a", note: 523.25, said: `${fraction(left.filled)}.` },
+      { name: "plus", note: 587.33, said: "plus" },
+      { name: "b", note: 659.25, said: `${fraction(right.filled)}.` },
+      { name: "equals", note: 698.46, said: "equals" },
+      {
+        name: "total",
+        note: 783.99,
+        // What the column says when it arrives, which is not yet the answer:
+        // the two numerators, still unadded, over the denominator they share.
+        said: `equals ${numberWord(left.filled)} plus ${fraction(right.filled)}.`,
+      },
+    ];
+
+    /* The first column arrives with the screen rather than a beat after it -
+       a board that is empty for a second reads as a board that is broken. The
+       four after it are a beat apart, which is about as long as looking at one
+       takes. */
+    const STEP_LEAD = reducedMotion ? 20 : 240;
+    const STEP_DELAY = reducedMotion ? 60 : 880;
+    /* Longer than a step, because the last column has to be read as `1+2`
+       before it stops being `1+2`. */
+    const MERGE_WAIT = reducedMotion ? 80 : 1250;
+    // What the slide and the pop take together; the celebration waits on it.
+    const MERGE_RUN = reducedMotion ? 40 : 720;
+    const LAB_STEPS = 5;
+    let destroyed = false;
+
+    function announce(message) {
+      live.textContent = "";
+      window.requestAnimationFrame(() => {
+        if (!destroyed) live.textContent = message;
+      });
+    }
+
+    /* The bar carries on from the lab screen rather than starting again: the
+       four steps there and this one are five steps of one experiment. */
+    function setLabProgress(current) {
+      progressLabel.textContent = `${current} of ${LAB_STEPS}`;
+      progressFill.style.width = `${(current / LAB_STEPS) * 100}%`;
+      progress.setAttribute("aria-label", `Water lab step ${current} of ${LAB_STEPS}`);
+    }
+
+    /* The two numerators become the one number they add up to. Both states live
+       in the same grid cell of the same box, so this changes nothing on the
+       board but which of them is showing.
+
+       The fraction around the box is one image with one name, and the name is
+       swapped here with the figures - so the column reads as what it says at the
+       time it is read, and the answer is not in the page a beat before it is
+       shown. */
+    const TERMS_LABEL = `${numberWord(left.filled)} plus ${pages.fractionWords(right.filled, total)}`;
+    const MERGED_LABEL = pages.fractionWords(sum, total);
+
+    function mergeSum(merged) {
+      if (!sumBox) return;
+      sumBox.classList.toggle("is-merged", merged);
+      // The tank the figures are about is lit with them; which tank that is, is
+      // this controller's to say - see the merge block in style.css section 11.
+      if (grid) grid.classList.toggle("is-merged", merged);
+      if (totalFraction) {
+        totalFraction.setAttribute("aria-label", merged ? MERGED_LABEL : TERMS_LABEL);
+      }
+    }
+
+    /* A column arrives. The figures under an operator are the one thing that is
+       never handed to a screen reader - the sign has already been read out of
+       the row above it, and reading it twice would put a second plus in the
+       middle of the sentence. Those cells carry `data-mute`. */
+    function showColumn(name, shown) {
+      (columns.get(name) || []).forEach((cell) => {
+        cell.classList.toggle("is-shown", shown);
+        if (cell.dataset.mute) return;
+        cell.setAttribute("aria-hidden", shown ? "false" : "true");
+      });
+    }
+
+    function finish() {
+      if (destroyed) return;
+      host.classList.add("is-complete", "is-next-ready");
+      if (replayButton) replayButton.disabled = false;
+      if (lessonNext) lessonNext.disabled = false;
+      audio.celebrate(0.4);
+      anim.confetti();
+      const wayOn = lessonNext || replayButton;
+      if (wayOn) wayOn.focus({ preventScroll: true });
+    }
+
+    /* The sentence, built, and then added up. Every beat is scheduled off the
+       same clock, so a screen that leaves mid-sentence takes the whole of the
+       rest of it with it - anim.clearScheduled in destroy(). */
+    function play() {
+      STEPS.forEach((step, index) => {
+        anim.schedule(() => {
+          if (destroyed) return;
+          showColumn(step.name, true);
+          audio.tone(step.note, 0, 0.22, "sine", 0.05);
+          announce(step.said);
+        }, STEP_LEAD + STEP_DELAY * index);
+      });
+
+      const lands = STEP_LEAD + STEP_DELAY * (STEPS.length - 1);
+
+      anim.schedule(() => {
+        if (destroyed) return;
+        mergeSum(true);
+        // Two notes a fifth apart arriving as one chord: the sound of two
+        // things becoming one, under a movement that is two things becoming
+        // one.
+        audio.tone(523.25, 0, 0.34, "sine", 0.05);
+        audio.tone(783.99, 0, 0.34, "triangle", 0.045);
+        announce(`${numberWord(left.filled)} plus ${numberWord(right.filled)} is ${numberWord(sum)}. ${pages.fractionWords(sum, total)}.`);
+      }, lands + MERGE_WAIT);
+
+      anim.schedule(finish, lands + MERGE_WAIT + MERGE_RUN);
+    }
+
+    function restart() {
+      anim.clearScheduled();
+      anim.clearConfetti();
+      anim.clearBursts();
+      audio.stopEffects();
+      host.classList.remove("is-complete", "is-next-ready");
+      if (replayButton) replayButton.disabled = true;
+      if (lessonNext) lessonNext.disabled = true;
+      STEPS.forEach((step) => showColumn(step.name, false));
+      mergeSum(false);
+      announce("The sum has restarted.");
+      play();
+    }
+
+    STEPS.forEach((step) => showColumn(step.name, false));
+    mergeSum(false);
+    setLabProgress(LAB_STEPS);
+    if (replayButton) {
+      replayButton.disabled = true;
+      replayButton.addEventListener("click", restart);
+    }
+    if (lessonNext) {
+      lessonNext.disabled = true;
+      lessonNext.addEventListener("click", () => {
+        lessonNext.disabled = true;
+        api.advance();
+      });
+    }
+
+    return {
+      enter() {
+        host.classList.add("is-ready");
+        announce("Here is the sum the water lab made.");
+        play();
+      },
+
+      destroy() {
+        destroyed = true;
+        anim.clearScheduled();
+        anim.clearConfetti();
+        anim.clearBursts();
+        audio.stopEffects();
+      },
+    };
+  }
+
   const CONTROLLERS = {
     sliceQuiz: createSliceQuiz,
     pictureQuiz: createPictureQuiz,
     pairQuiz: createPairQuiz,
     tankFlow: createTankFlow,
+    tankEquation: createTankEquation,
   };
 
   /* ======================================================= the router =====
@@ -2071,16 +2608,15 @@
   // Page types are camelCase in the data and kebab-case in the stylesheet.
   const kebab = (value) => value.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
-  /* Whether this screen's footer offers the way past the section. pages.js
-     mounts the button on every page and leaves it hidden, because only the
-     router knows what follows the page it is mounting. The strip keeps its
-     depth either way - the footer row is a token, not its contents - so
-     hiding it moves nothing. */
-  function showSkip(host, visible) {
-    const button = host.querySelector("[data-skip]");
-    if (!button) return;
-    button.hidden = !visible;
-    if (visible) button.disabled = false;
+  /* Whether the way past the section is offered. The button lives in the
+     shell rather than in the page, so this is also what hands it back after
+     the skip that disabled it: every screen that has somewhere to skip to
+     arrives and enables it again. Only the router knows what follows the page
+     it is mounting, which is why nothing else touches this. */
+  function showSkip(visible) {
+    if (!skipButton) return;
+    skipButton.hidden = !visible;
+    if (visible) skipButton.disabled = false;
   }
 
   function buildScreen(page) {
@@ -2088,7 +2624,9 @@
     element.className = `screen screen--${kebab(page.type)}`;
     element.dataset.screen = kebab(page.type);
     element.dataset.pageId = page.id;
-    element.setAttribute("aria-label", `${page.sectionTitle}, level ${page.levelNumber}`);
+    // A water lab run is two pages of one level, and says so - see labLevel
+    // in pages.js. Every other page is a level of its own.
+    element.setAttribute("aria-label", `${page.sectionTitle}, level ${page.labLevel || page.levelNumber}`);
     element.innerHTML = MARKUP[page.type](page);
     return element;
   }
@@ -2112,12 +2650,9 @@
 
     screen = buildScreen(page);
 
-    // Skip stands in the page's own footer, so it is a new button on every
-    // screen - which is also what hands it back after the skip that disabled
-    // the last one. Hidden on the last section, where there is nothing left to
-    // skip, and until the game has started, where there is nothing to skip
-    // from yet.
-    showSkip(screen, gameStarted && nextSectionStart(page.pageIndex) !== -1);
+    // Hidden on the last section, where there is nothing left to skip, and
+    // until the game has started, where there is nothing to skip from yet.
+    showSkip(gameStarted && nextSectionStart(page.pageIndex) !== -1);
 
     controller = CONTROLLERS[page.type](screen, page, api);
 
@@ -2135,7 +2670,7 @@
     // Nothing follows the last page yet. Leaving it up is the honest end: the
     // child keeps the finished model rather than being dropped somewhere new.
     document.body.classList.add("is-finished");
-    if (screen) showSkip(screen, false);
+    showSkip(false);
   }
 
   /* ==================================================== start screen ======
@@ -2159,7 +2694,7 @@
     gameStarted = true;
     // The first page was built behind the start screen, with nothing yet to
     // skip from; now there is.
-    showSkip(screen, nextSectionStart(pageIndex) !== -1);
+    showSkip(nextSectionStart(pageIndex) !== -1);
 
     // Same gesture, every audio path: this opens the WebAudio context used by
     // the counting sounds and starts the theme, while the browser is still
@@ -2193,13 +2728,12 @@
     anim.waitFor(reducedMotion ? 0 : 650),
   ]).then(revealStartButton);
 
-  // Delegated, because the button it listens for is rebuilt with every screen.
-  screenRoot.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-skip]");
-    if (!button) return;
-    // One skip per transition; the next screen arrives with a button of its
-    // own, so there is nothing to hand back here.
-    button.disabled = true;
+  // Bound directly: the button is mounted once with the shell, not rebuilt
+  // with every screen.
+  skipButton.addEventListener("click", () => {
+    // One skip per transition. mountPage enables it again on arrival, so the
+    // child cannot skip twice through the screen change.
+    skipButton.disabled = true;
     api.skipSection();
   });
 

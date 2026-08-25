@@ -206,11 +206,32 @@
   to { opacity: 1; transform: scaleX(1); }
 }
 
+/* ======================================================= 5b. answer card =
+   Section 2's pop-up. It arrives as one thing - the scrim, the card, and the
+   pieces in its trays a beat behind - because what it says is one thing.
+   ======================================================================== */
+
+@keyframes scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* The pieces land front to back, a beat apart - one movement, not a count. */
+@keyframes piece-in {
+  from { opacity: 0; transform: translateY(-7px) scale(0.78); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 /* ============================================================ 6. tank lab = */
 
 @keyframes tank-bubbles {
-  0%, 100% { opacity: 0.72; transform: translateY(4px); }
-  50% { opacity: 1; transform: translateY(-4px); }
+  0%, 100% { opacity: 0.42; transform: translateY(2px); }
+  50% { opacity: 0.76; transform: translateY(-2px); }
 }
 
 @keyframes tank-count-pulse {
@@ -234,13 +255,21 @@
   100% { transform: scale(1); }
 }
 
+/* This box is full - three figures is all it holds - so the key that was
+   pressed is handed back rather than let in. */
+@keyframes tank-slot-full {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-4px); }
+  65% { transform: translateX(4px); }
+}
+
 @keyframes tank-pipe-flow {
-  to { stroke-dashoffset: -26; }
+  to { stroke-dashoffset: -16; }
 }
 
 @keyframes tank-valve-invite {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-4px) scale(1.08); }
+  0%, 100% { transform: rotate(-3deg) scale(1); }
+  50% { transform: rotate(3deg) scale(1.04); }
 }
 
 /* ============================================================= 7. rewards = */

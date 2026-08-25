@@ -23,7 +23,8 @@
      8. page: picture quiz
      9. page: pair quiz
     10. page: tank lab
-    11. travelling pieces (appended to <body>, so deliberately unscoped)
+    11. page: tank equation - the sum the lab made, written out
+    12. travelling pieces (appended to <body>, so deliberately unscoped)
    ======================================================================== */
 
 /* ==================================================== 1. fonts and tokens =
@@ -130,6 +131,14 @@ html,
 body {
   min-height: 100%;
   margin: 0;
+}
+
+/* The scrollbar's room is reserved whether a page needs it or not. Without
+   this, a page tall enough to scroll takes its width out of the viewport and
+   everything measured from the right edge - the corner the Skip button is
+   pinned to - steps sideways on that page alone. */
+html {
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -328,7 +337,7 @@ button {
 }
 
 .start-dot:nth-child(1) { background: #3bc6ff; }
-.start-dot:nth-child(2) { background: #18d6a0; animation-delay: 0.14s; }
+.start-dot:nth-child(2) { background: #a95bea; animation-delay: 0.14s; }
 .start-dot:nth-child(3) { background: #ffa93a; animation-delay: 0.28s; }
 
 /* Loaded: the dots step out, the button pops in on the same beat. Visibility is
@@ -501,7 +510,10 @@ button {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #25b8f3, #44d79b);
+  /* Blue into violet. It used to end in mint, which put a bar of the game's
+     "right answer" green across the top of every screen whether anything had
+     been answered or not. */
+  background: linear-gradient(90deg, #25b8f3, #8a7ef0);
 }
 
 /* --------------------------------------------------------- prompt banner --
@@ -544,13 +556,12 @@ button {
 
 /* --------------------------------------------- footer band, its buttons --
    Every page ends at this strip, and it is the same depth everywhere -
-   reserved whether the buttons in it are showing or not, so the board does not
+   reserved whether the button in it is showing or not, so the board does not
    shift when a finished level offers the way on.
 
-   Three columns, so the way on is centred on the strip and stays centred
-   whether or not Skip is beside it. Both are placed by column rather than left
-   to flow: Skip is `hidden` on the last section, and a hidden button is not a
-   grid item at all, which would otherwise slide the way on into its place.
+   One thing stands in it: the way on, centred. Skip is not in the strip at all
+   - it is fixed to the corner of the viewport (see below) so that it cannot
+   drift from page to page with the width of the board.
 
    Next and Play again are both one size, taken from the action tokens, so
    which button a level ends at cannot change the height of the strip.
@@ -559,19 +570,9 @@ button {
 .page-footer {
   display: grid;
   min-width: 0;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
   align-items: center;
-  column-gap: 12px;
-}
-
-.page-footer .skip-button {
-  grid-column: 1;
-  justify-self: start;
-}
-
-.page-footer .lesson-next,
-.page-footer .replay-button {
-  grid-column: 2;
 }
 
 .lesson-next,
@@ -750,18 +751,29 @@ button {
   animation: card-burst-ring 0.62s cubic-bezier(0.18, 0.86, 0.32, 1) forwards;
 }
 
-/* A quiet way past the rest of a section. It stands in the footer strip of
-   every page, at the left end of it, so it is part of the page structure
-   rather than something floating over the corner of the viewport - and it is
-   in the same place on every page for the same reason everything else in the
-   two strips is.
+/* A quiet way past the rest of a section. One button for the whole game,
+   mounted in the shell and pinned to the bottom-right corner of the viewport,
+   so it is in the same place on every screen - which a button in the page's
+   own footer strip could not be: page boards do not all have the same maximum
+   width, so the right end of the strip is in a different place on a slice quiz
+   than on a tank.
+
+   It is inset by the shell padding, which lines it up with the right edge of
+   the widest board, and lifted so that it sits on the same baseline as the way
+   on in the strip beside it - a corner, not a floating overlay.
 
    The outline pill is borrowed from the picture quiz's section chip, so beside
    the way on it reads as a label rather than a second call to action. It is
-   deliberately smaller and quieter than the button it shares the strip with,
-   and it never sets the height of the strip: the action tokens do. */
+   deliberately smaller and quieter than that button, and being out of the flow
+   it can never set the depth of the footer band: the action tokens do. */
 
 .skip-button {
+  position: fixed;
+  right: var(--shell-pad-x);
+  bottom: calc(var(--shell-pad-y) + var(--chrome-footer-pad));
+  /* Above the page (z-index 1), below the start screen and the reward layers,
+     which is where it belongs: nothing to skip until the game has begun. */
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -782,8 +794,8 @@ button {
 
 /* `hidden` has to beat the `display` above, or the button stays on screen
    through the last section - where app.js has hidden it because there is
-   nothing left to skip, and where a tap on it does nothing. The strip keeps
-   its depth without it: the footer row is the token, not its contents. */
+   nothing left to skip, and where a tap on it does nothing. Nothing moves when
+   it goes: it was never in the flow of the page. */
 .skip-button[hidden] {
   display: none;
 }
@@ -1063,9 +1075,13 @@ button {
   transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.25s ease;
 }
 
-.screen--slice-quiz .answer--pink { --accent: #ff5266; }
-.screen--slice-quiz .answer--green { --accent: #80d82b; }
-.screen--slice-quiz .answer--purple { --accent: #a95bea; }
+/* The three accents that are not the default cyan. None of them is red and
+   none of them is green: those two are what a verdict is written in - see
+   `is-correct` and `is-wrong` below - so no card wears either before it has
+   been answered. */
+.screen--slice-quiz .answer--amber { --accent: #ffb02e; }
+.screen--slice-quiz .answer--indigo { --accent: #5b7cf5; }
+.screen--slice-quiz .answer--violet { --accent: #a95bea; }
 
 /* Opening a level deals the four options out one after another instead of
    swapping them in place, so a new question reads as a fresh set of choices.
@@ -1385,8 +1401,13 @@ button {
   border-radius: clamp(22px, 2.2vw, 30px);
   color: var(--ink);
   background: linear-gradient(155deg, #fff 0%, #fbfbfb 100%);
+  /* Violet, and deliberately so: this card is standing on screen because the
+     child got the question wrong, and the last thing the fraction they are
+     being shown should be wearing is the red that told them so. Violet is the
+     colour of a fraction the game is telling the child, here and on the chips
+     beside the water lab's tanks. */
   box-shadow:
-    0 clamp(12px, 1.4vw, 17px) 0 #ff5266,
+    0 clamp(12px, 1.4vw, 17px) 0 #a95bea,
     clamp(8px, 1vw, 12px) clamp(17px, 2vw, 23px) 0 rgba(79, 151, 194, 0.18);
   opacity: 0;
   scale: 0.58;
@@ -1659,9 +1680,11 @@ button {
     opacity 0.42s ease;
 }
 
-.screen--picture-quiz .object-card--pink { --accent: #ff5266; }
-.screen--picture-quiz .object-card--green { --accent: #80d82b; }
-.screen--picture-quiz .object-card--purple { --accent: #a95bea; }
+/* Decorative accents only - no red and no green, which are the two colours a
+   verdict is written in on this board as on every other one. */
+.screen--picture-quiz .object-card--amber { --accent: #ffb02e; }
+.screen--picture-quiz .object-card--indigo { --accent: #5b7cf5; }
+.screen--picture-quiz .object-card--violet { --accent: #a95bea; }
 
 .screen--picture-quiz .object-card:hover:not(:disabled),
 .screen--picture-quiz .object-card:focus-visible:not(:disabled) {
@@ -1714,21 +1737,13 @@ button {
   transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 
-/* The one frame in which a wrong picture drops its red. Everything the card
-   transitions is held still, badge included, so it snaps back to unmarked
-   instead of easing there through colours that belong to other states. */
-.screen--picture-quiz .object-card.is-clearing,
-.screen--picture-quiz .object-card.is-clearing .object-card__status {
-  transition: none;
-}
-
 /* This card has already dealt itself in, and it is not to do it twice.
-   `is-wrong` wins the `animation` property with its shake, so dropping that
-   class hands the property back to `card-deal` - which starts over, and
-   `card-deal` opens at opacity 0 behind a stagger delay, so the picture
-   vanishes and deals itself in again. Taking the entrance off the card for
-   good is what stops that; the two verdict animations are excluded so they
-   still play. */
+   `is-correct` wins the `animation` property with its pop, so dropping that
+   class would hand the property back to `card-deal` - which starts over, and
+   `card-deal` opens at opacity 0 behind a stagger delay, so the picture would
+   vanish and deal itself in again. Taking the entrance off the card for good
+   is what stops that; the two verdict animations are excluded so they still
+   play. */
 .screen--picture-quiz .object-card.is-dealt:not(.is-wrong):not(.is-correct) {
   animation: none;
 }
@@ -1802,6 +1817,252 @@ button {
     transform 0.52s cubic-bezier(0.36, 0, 0.66, -0.28),
     box-shadow 0.3s ease,
     visibility 0s linear 0.52s;
+}
+
+/* Answered, and so off the board. The same leaving as the near misses above,
+   because it is the same thing happening one picture early: a picture that has
+   been answered is lifted off a board the child is still reading. It goes
+   wearing its red, and its cell stays behind for exactly the reason theirs do -
+   nothing the child is still looking for is to move under their finger. */
+.screen--picture-quiz .object-card.is-retired {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.84);
+  box-shadow: none;
+  pointer-events: none;
+  transition:
+    opacity 0.42s ease,
+    transform 0.52s cubic-bezier(0.36, 0, 0.66, -0.28),
+    box-shadow 0.3s ease,
+    visibility 0s linear 0.52s;
+}
+
+/* -------------------------------------------------------- the answer card --
+   What a wrong picture is answered with: one pop-up, saying one thing. The
+   picture that was tapped, the pieces it is made of, and the fraction that adds
+   up to - all of it there at once, because there is nothing to work through.
+
+   It stands over the board rather than replacing it, so the board is still
+   behind it while it is read and is simply one picture lighter when it goes.
+   Fixed to the viewport and not to the board, because on the one-column layout
+   the board is four pictures tall and a card centred in that is a card the
+   child has to go looking for.
+   ---------------------------------------------------------------------- */
+
+.screen--picture-quiz .picture-lesson {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: none;
+  padding: clamp(12px, 3vw, 30px);
+  place-items: center;
+  background: rgba(10, 58, 84, 0.44);
+  backdrop-filter: blur(3px);
+}
+
+.screen--picture-quiz.is-explaining .picture-lesson {
+  display: grid;
+  animation: scrim-in 0.26s ease both;
+}
+
+/* Overflow, not clipping: a short screen scrolls the card rather than cutting
+   the fraction off the bottom of it. */
+.screen--picture-quiz .picture-lesson__panel {
+  display: flex;
+  width: min(920px, 100%);
+  max-height: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(12px, 2.2svh, 26px);
+  overflow: auto;
+  padding: clamp(20px, 3vw, 40px) clamp(20px, 3.2vw, 44px);
+  border: clamp(4px, 0.5vw, 6px) solid var(--ink);
+  border-radius: clamp(24px, 2.6vw, 34px);
+  background: linear-gradient(165deg, #ffffff 0%, #f2faff 100%);
+  box-shadow:
+    0 clamp(10px, 1.2vw, 15px) 0 var(--shadow),
+    0 26px 60px rgba(12, 60, 88, 0.32);
+}
+
+.screen--picture-quiz.is-explaining .picture-lesson__panel {
+  animation: panel-in 0.42s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+
+/* It names the picture and its pieces and stops there. What that picture is
+   worth is the fraction card's to say, and what the level wanted is still up in
+   the banner behind. */
+.screen--picture-quiz .picture-lesson__title {
+  margin: 0;
+  color: #153b50;
+  font-family: var(--font-display);
+  font-size: clamp(21px, min(2.4vw, 4.2svh), 36px);
+  font-weight: 400;
+  line-height: 1.1;
+  text-align: center;
+}
+
+/* Three things in the order they are read: the picture, the pieces it is made
+   of, and the fraction they add up to. */
+.screen--picture-quiz .picture-lesson__stage {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 1.8vw, 26px);
+}
+
+.screen--picture-quiz .picture-lesson__art {
+  flex: 0 0 auto;
+  /* Wider than it looks: every picture is drawn inside a viewBox with room
+     around it, so the food itself comes out about two thirds of this. */
+  width: clamp(180px, 22vw, 320px);
+}
+
+.screen--picture-quiz .picture-lesson__art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 8px 7px rgba(24, 88, 118, 0.16));
+}
+
+/* Capped, and not by the room going spare: nine sticks in a tray as wide as the
+   card would be a strip of the things, and two halves in one would be two
+   tokens adrift in it. */
+.screen--picture-quiz .picture-lesson__count {
+  display: flex;
+  width: min(420px, 100%);
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+
+/* A row of pieces and nothing else. No tray behind them: the pop-up is one
+   card already, and a panel inside a panel inside a panel is three borders
+   for the eye to get past before it reaches the pieces. What separates the
+   two rows is the rule between them, which is the fraction bar. */
+.screen--picture-quiz .piece-tray {
+  /* app.js sets --count to the number of pieces this tray holds. */
+  --count: 4;
+  --tray-gap: clamp(3px, 0.7vw, 10px);
+
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tray-gap);
+  padding: clamp(3px, 0.6vw, 7px) 0;
+}
+
+/* The tray fills in one movement, front to back - `--i` is the piece's place in
+   it - rather than being counted out a piece at a time. It is the pop-up
+   arriving, not a lesson being given. */
+.screen--picture-quiz .lesson-piece {
+  flex: 0 0 auto;
+  width: min(
+    clamp(36px, min(4.7vw, 8.4svh), 76px),
+    calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count))
+  );
+  overflow: visible;
+  filter: drop-shadow(0 4px 3px rgba(37, 103, 132, 0.17));
+  animation: piece-in 0.32s cubic-bezier(0.2, 1.3, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 28ms + 150ms);
+}
+
+.screen--picture-quiz .lesson-piece--outline {
+  width: min(
+    clamp(31px, min(4.1vw, 7.4svh), 66px),
+    calc((100% - (var(--count) - 1) * var(--tray-gap)) / var(--count))
+  );
+}
+
+.screen--picture-quiz .lesson-divider {
+  width: 86%;
+  height: 3px;
+  margin: clamp(5px, 0.9svh, 10px) auto;
+  border-radius: 99px;
+  background: repeating-linear-gradient(90deg, #baddea 0 14px, transparent 14px 22px);
+}
+
+/* The fraction section 1 ends its lesson on, written rather than carded. On a
+   board it needs a card to stand on; on the pop-up's own white it does not,
+   and without one it is the same bare glyph the banner leaves behind when it
+   dissolves - so the answer and the question are written the same way. */
+.screen--picture-quiz .lesson-fraction-card {
+  display: grid;
+  width: clamp(78px, 7.8vw, 120px);
+  flex: 0 0 auto;
+  grid-template-rows: auto auto auto;
+  place-items: center;
+  color: var(--ink);
+}
+
+.screen--picture-quiz .lesson-fraction-card__top,
+.screen--picture-quiz .lesson-fraction-card__bottom {
+  font-family: var(--font-display);
+  font-size: clamp(40px, min(4.1vw, 7.2svh), 64px);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.screen--picture-quiz .lesson-fraction-card__line {
+  width: 100%;
+  height: clamp(4px, 0.45vw, 6px);
+  margin: clamp(3px, 0.5vw, 6px) 0;
+  border-radius: 99px;
+  background: currentColor;
+}
+
+.screen--picture-quiz.is-explaining .lesson-fraction-card {
+  animation: fraction-card-in 0.46s cubic-bezier(0.2, 1.35, 0.3, 1) 0.22s both;
+}
+
+/* The only way out, and the same button as the way on everywhere else, at the
+   same size, so it cannot be mistaken for a second kind of action. It is handed
+   over a beat after the pop-up lands - see PANEL_OPENING in app.js - so the
+   card cannot be shut before it has been seen. */
+.screen--picture-quiz .lesson-done {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--action-pad-y) var(--action-pad-x);
+  border: var(--action-border) solid var(--ink);
+  border-radius: 999px;
+  color: white;
+  background: linear-gradient(180deg, #35bcfa 0%, #1f9fe9 100%);
+  box-shadow:
+    0 clamp(5px, 0.7vw, 7px) 0 #106e9f,
+    clamp(4px, 0.6vw, 7px) clamp(9px, 1.1vw, 13px) 0 rgba(79, 151, 194, 0.2);
+  cursor: pointer;
+  font-size: var(--action-font);
+  font-weight: 700;
+  line-height: 1.2;
+  transition:
+    transform 0.42s cubic-bezier(0.2, 1.3, 0.35, 1),
+    box-shadow 0.18s ease;
+}
+
+.screen--picture-quiz .lesson-done:disabled {
+  cursor: default;
+}
+
+.screen--picture-quiz .lesson-done:hover:not(:disabled),
+.screen--picture-quiz .lesson-done:focus-visible:not(:disabled) {
+  box-shadow:
+    0 clamp(8px, 1vw, 10px) 0 #106e9f,
+    clamp(4px, 0.6vw, 7px) clamp(12px, 1.4vw, 16px) 0 rgba(79, 151, 194, 0.22);
+  transform: translateY(-3px) scale(1.02);
+}
+
+.screen--picture-quiz .lesson-done:focus-visible {
+  outline: 4px solid rgba(26, 145, 230, 0.32);
+  outline-offset: 4px;
+}
+
+.screen--picture-quiz .lesson-done:active:not(:disabled) {
+  box-shadow:
+    0 2px 0 #106e9f,
+    3px 5px 0 rgba(79, 151, 194, 0.16);
+  transform: translateY(3px) scale(0.99);
 }
 
 /* -------------------------------------------------------------- feedback -- */
@@ -2138,9 +2399,11 @@ button {
     opacity 0.28s ease;
 }
 
-.screen--pair-quiz .pair-card--pink { --accent: #ff5266; }
-.screen--pair-quiz .pair-card--green { --accent: #80d82b; }
-.screen--pair-quiz .pair-card--purple { --accent: #a95bea; }
+/* Six of them here, and the same rule: the verdict colours are not among
+   them, so a card is never green or red until it has been judged. */
+.screen--pair-quiz .pair-card--amber { --accent: #ffb02e; }
+.screen--pair-quiz .pair-card--indigo { --accent: #5b7cf5; }
+.screen--pair-quiz .pair-card--violet { --accent: #a95bea; }
 .screen--pair-quiz .pair-card--orange { --accent: #ff8c3f; }
 .screen--pair-quiz .pair-card--blue { --accent: #25aef2; }
 
@@ -2614,7 +2877,7 @@ button {
   --tank-scale: 1;
   position: absolute;
   z-index: 5;
-  width: clamp(161px, min(20.5vw, 33svh), 250px);
+  width: clamp(170px, min(22vw, 37svh), 262px);
   left: 50%;
   top: 50%;
   opacity: 0;
@@ -2632,18 +2895,18 @@ button {
 
 /* The tank is the whole of the unit - the art, and the fraction chip that
    hangs off it once the fraction has been given. */
-.screen--tank-flow .tank-unit {
+:is(.screen--tank-flow, .screen--tank-equation) .tank-unit {
   position: relative;
   width: 100%;
 }
 
-.screen--tank-flow .tank-unit__art,
-.screen--tank-flow .tank-visual {
+:is(.screen--tank-flow, .screen--tank-equation) .tank-unit__art,
+:is(.screen--tank-flow, .screen--tank-equation) .tank-visual {
   display: block;
   width: 100%;
 }
 
-.screen--tank-flow .tank-visual {
+:is(.screen--tank-flow, .screen--tank-equation) .tank-visual {
   height: auto;
   overflow: visible;
   filter: drop-shadow(0 8px 7px rgba(28, 88, 124, 0.18));
@@ -2652,23 +2915,34 @@ button {
 
 /* Answered, and it shows on the tank rather than on a chip of words beside it:
    the same green every other section marks a right answer with, thrown as a
-   glow under the glass. */
+   glow under the wall of the tank. */
 .screen--tank-flow .tank-unit.is-solved .tank-visual {
   filter:
     drop-shadow(0 8px 7px rgba(28, 88, 124, 0.18))
     drop-shadow(0 0 10px rgba(32, 185, 98, 0.5));
 }
 
-.screen--tank-flow .tank-shadow {
-  fill: rgba(18, 52, 76, 0.24);
+:is(.screen--tank-flow, .screen--tank-equation) .tank-shadow {
+  fill: rgba(18, 52, 76, 0.17);
+  filter: blur(1.2px);
 }
 
-.screen--tank-flow .tank-shell {
-  stroke: #183d5a;
-  stroke-width: 8;
+:is(.screen--tank-flow, .screen--tank-equation) .tank-shell {
+  stroke: none;
 }
 
-.screen--tank-flow .tank-water-band {
+/* The one face of the tank turned towards the sky. Outlined at the weight of a
+   rib rather than of the silhouette, so the ellipse of the rim reads as another
+   of the tank's mouldings and not as a shadow laid across the top of it. */
+:is(.screen--tank-flow, .screen--tank-equation) .tank-top {
+  stroke: #1f5273;
+  stroke-linejoin: round;
+  stroke-width: 3.75;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band {
+  --water-surface-opacity: 0.08;
+  --water-edge-opacity: 0.12;
   opacity: 0;
   transform: scaleY(0.06);
   transform-box: fill-box;
@@ -2678,54 +2952,151 @@ button {
     transform 0.72s cubic-bezier(0.22, 0.82, 0.28, 1);
 }
 
-.screen--tank-flow .tank-water-band.is-filled {
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band.is-filled {
   opacity: 1;
   transform: scaleY(1);
 }
 
-.screen--tank-flow .tank-water-band__wave {
-  fill: #8df7ff;
-  opacity: 0.58;
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__wave {
+  opacity: var(--water-surface-opacity);
+  transition: opacity 0.28s ease;
 }
 
-.screen--tank-flow .tank-water-band__bubbles {
-  fill: rgba(236, 254, 255, 0.9);
-  stroke: rgba(25, 145, 211, 0.7);
-  stroke-width: 1.4;
-  animation: tank-bubbles 2.4s ease-in-out infinite;
+/* Only the highest filled band has a strong water surface. The quiet ellipses
+   below it preserve the countable sections without making the water look like
+   separate stacks of blue gel.
+
+   Which band that is, is marked rather than counted: `is-top` is put on the
+   waterline by the markup and moved by app.js as a tank fills or drains, so
+   this rule is the same one whether the tank is cut into four parts or
+   fifteen. */
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band.is-top {
+  --water-surface-opacity: 0.88;
+  --water-edge-opacity: 0.82;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__surface-edge,
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__caustics,
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__shine {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__surface-edge {
+  stroke: rgba(225, 255, 255, 0.96);
+  stroke-width: 2.2;
+  opacity: var(--water-edge-opacity);
+  filter: drop-shadow(0 1px 2px rgba(4, 114, 169, 0.3));
+  transition: opacity 0.28s ease;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__caustics {
+  stroke: rgba(214, 253, 255, 0.58);
+  stroke-width: 2;
+  opacity: 0.54;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__shine {
+  stroke: rgba(240, 255, 255, 0.72);
+  stroke-width: 3.2;
+  opacity: 0.64;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-water-band__bubbles {
+  fill: rgba(236, 254, 255, 0.72);
+  animation: tank-bubbles 3.2s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center;
 }
 
-.screen--tank-flow .tank-glass-overlay {
+:is(.screen--tank-flow, .screen--tank-equation) .tank-glass-overlay {
+  opacity: 0.74;
   pointer-events: none;
 }
 
-/* The three rules across the glass are the equal parts, and they are the
+/* The three ribs across the barrel are the equal parts, and they are the
    reason this page works at all - so they are drawn as heavily as the outline
    they cross. */
-.screen--tank-flow .tank-ribs {
+:is(.screen--tank-flow, .screen--tank-equation) .tank-ribs {
   fill: none;
   stroke: #1f5273;
   stroke-linecap: round;
-  stroke-width: 9;
-  filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.7));
+  stroke-width: 4.75;
+  filter: drop-shadow(0 1.5px 0 rgba(255, 255, 255, 0.72));
 }
 
-.screen--tank-flow .tank-highlight {
+/* The shallower second line the moulding leaves just under every rib. Light
+   enough that the four rings are still counted off the ribs themselves, present
+   enough that the barrel reads as corrugated plastic. */
+:is(.screen--tank-flow, .screen--tank-equation) .tank-seams {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-highlight {
   fill: none;
   stroke: rgba(255, 255, 255, 0.82);
   stroke-linecap: round;
-  stroke-width: 9;
+  stroke-width: 5;
 }
 
-/* The line round the glass, and the last thing drawn - so the water, the
+/* The line round the barrel, and the last thing drawn - so the water, the
    ribs and the shine all end at it. */
-.screen--tank-flow .tank-outline {
+:is(.screen--tank-flow, .screen--tank-equation) .tank-outline {
   fill: none;
   stroke: #183d5a;
   stroke-linejoin: round;
-  stroke-width: 7;
+  stroke-width: 4.75;
+}
+
+/* The near side of the top rim - the line that turns a flat panel into a
+   barrel, so it carries the silhouette's own weight. */
+:is(.screen--tank-flow, .screen--tank-equation) .tank-rim {
+  fill: none;
+  stroke: #183d5a;
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+
+/* ----------------------------------------------------------- the cap --
+   The screw cap on the neck. It holds no water and answers no question, and
+   that is the whole of its job: it is what says, before a word of the banner is
+   read, that this is a water tank and not a jar of paint. Drawn in the same ink
+   as the barrel so it belongs to it, and one weight lighter so it never pulls
+   the eye off the ribs.
+   ---------------------------------------------------------------------- */
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-cap__lid {
+  stroke: #183d5a;
+  stroke-linejoin: round;
+  stroke-width: 3.25;
+}
+
+:is(.screen--tank-flow, .screen--tank-equation) .tank-cap__outline {
+  fill: none;
+  stroke: #183d5a;
+  stroke-linejoin: round;
+  stroke-width: 4;
+}
+
+/* The collar the neck is moulded into, showing round the foot of the cap. */
+:is(.screen--tank-flow, .screen--tank-equation) .tank-cap__collar {
+  fill: none;
+  stroke: #1f5273;
+  stroke-linecap: round;
+  stroke-width: 3.5;
+}
+
+/* The grip ridges round the cap. Ticks, not lines: at the size a tank is seen
+   at they are texture, and texture is all they are for. */
+:is(.screen--tank-flow, .screen--tank-equation) .tank-cap__ridges {
+  fill: none;
+  stroke: rgba(31, 82, 115, 0.7);
+  stroke-linecap: round;
+  stroke-width: 2.1;
 }
 
 /* ---------------------------------------------------- the fraction chips --
@@ -2733,24 +3104,27 @@ button {
    game are drawn - an ink border, the card radius, one bar of accent under the
    card and the board's shadow behind it - so the fraction beside a tank and
    the fractions on the cards of section 3 are plainly the same kind of object.
-   The accent is the only difference between the two: green for an answer that
-   has been earned, blue for a reading that is still climbing.
+   Both carry the same violet, because on this board both are the same thing:
+   a fraction the child wrote, standing beside the water it is about - and the
+   violet is the point. These chips used to be green, which made a label the
+   child is meant to read look like a mark of approval; the yes is the glow
+   under the tank, and this is only the reading.
    ---------------------------------------------------------------------- */
 
 .screen--tank-flow .tank-answer-chip,
 .screen--tank-flow .tank-collector-reading {
-  --accent: var(--blue);
+  --accent: #a95bea;
   position: absolute;
   z-index: 8;
   display: flex;
   min-width: 74px;
   min-height: 80px;
-  top: 14%;
-  /* Pinned to the tank's right rim rather than laid over the glass: the water
+  top: 27%;
+  /* Pinned to the tank's right rim rather than laid over the barrel: the water
      behind it is what the fraction is about, so the chip may overlap the rim
      and no more. Both are percentages of the station, so the chip travels and
      scales with the tank it belongs to. */
-  left: 74%;
+  left: 85%;
   align-items: center;
   justify-content: center;
   gap: 4px;
@@ -2764,8 +3138,14 @@ button {
     clamp(4px, 0.5vw, 6px) clamp(7px, 0.9vw, 10px) 0 rgba(79, 151, 194, 0.18);
 }
 
-.screen--tank-flow .tank-answer-chip {
-  --accent: var(--green);
+/* Both are earned, and neither arrives before it has been: a chip pops in on
+   the tank it belongs to the moment the fraction for that tank has been
+   written, and until then it is not on the board at all. That is as true of
+   the collecting tank as of the two that feed it - what has arrived in the
+   collecting tank is the last question the lab asks, so nothing may answer it
+   in advance. */
+.screen--tank-flow .tank-answer-chip,
+.screen--tank-flow .tank-collector-reading {
   opacity: 0;
   transform: translateY(10px) scale(0.75);
   visibility: hidden;
@@ -2775,7 +3155,8 @@ button {
     visibility 0s linear 0.38s;
 }
 
-.screen--tank-flow .tank-answer-chip.is-visible {
+.screen--tank-flow .tank-answer-chip.is-visible,
+.screen--tank-flow .tank-collector-reading.is-visible {
   opacity: 1;
   transform: translateY(0) scale(1);
   visibility: visible;
@@ -2785,10 +3166,7 @@ button {
 /* The collecting tank is fed from above, so its reading sits below the pipe
    rather than across it. */
 .screen--tank-flow .tank-collector-reading {
-  top: 30%;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.3s ease 0.25s;
+  top: 40%;
 }
 
 /* The fraction glyph itself - a numerator over a rule over a denominator, the
@@ -2813,9 +3191,10 @@ button {
 }
 
 /* Two wrong answers in a row, so the equal parts are counted for the child:
-   the rules across the glass and the outline around it beat in time. */
+   the ribs across the barrel and the outline around it beat in time. */
 .screen--tank-flow .tank-unit.is-counting .tank-ribs,
-.screen--tank-flow .tank-unit.is-counting .tank-outline {
+.screen--tank-flow .tank-unit.is-counting .tank-outline,
+.screen--tank-flow .tank-unit.is-counting .tank-rim {
   animation: tank-count-pulse 0.36s ease-in-out 4 alternate;
 }
 
@@ -2852,8 +3231,11 @@ button {
   transition-delay: 0.16s;
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--a,
-.screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--a {
+/* Step 3, the pour: the two sources up on the shoulders of the board with the
+   plumbing between them, and the tank they feed underneath. The two source
+   positions are the two pipe runs - 17.8% and 82.2% - and they may not move
+   while a pipe is attached to them. */
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--a {
   --tank-scale: 0.72;
   left: 17.8%;
   top: 27%;
@@ -2862,8 +3244,7 @@ button {
   transition-delay: 0s;
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--b,
-.screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--b {
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--b {
   --tank-scale: 0.72;
   left: 82.2%;
   top: 27%;
@@ -2872,8 +3253,7 @@ button {
   transition-delay: 0s;
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--collector,
-.screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--collector {
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--collector {
   --tank-scale: 0.77;
   left: 50%;
   top: 76%;
@@ -2882,10 +3262,56 @@ button {
   transition-delay: 0.22s;
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .tank-collector-reading,
-.screen--tank-flow .tank-lab[data-stage="complete"] .tank-collector-reading {
+/* Step 4, and the end of the lab: the pouring is over, so the plumbing goes
+   and the two spent sources shrink back to the top of the board - they are
+   empty, they have said what they had to say, and they are left there only
+   because the fractions on them are what the last answer is made of.
+
+   What comes forward is the tank the water arrived in, and it comes forward
+   into the shape the two questions before it were asked in: the tank on the
+   left and the two boxes on the right, with the pad floating wherever the child
+   left it. Nothing about the last question of this lab looks different from the
+   first two, because it is the same question.
+
+   `complete` repeats `collect` in every respect but one. The boxes have gone by
+   then, and the pad with them - so the answered tank slides across into the
+   middle of what is left, and the fraction the child wrote travels with it. It is the same movement the first tank makes when it is
+   answered, for the same reason: a tank that has been read goes to where a tank
+   that has been read belongs. ------------------------------------------- */
+
+.screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--a,
+.screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--a {
+  --tank-scale: 0.44;
+  left: 17.8%;
+  top: 15%;
   opacity: 1;
   visibility: visible;
+  transition-delay: 0s;
+}
+
+.screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--b,
+.screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--b {
+  --tank-scale: 0.44;
+  left: 82.2%;
+  top: 15%;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.screen--tank-flow .tank-lab[data-stage="collect"] .tank-station--collector,
+.screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--collector {
+  --tank-scale: 0.92;
+  left: 32%;
+  top: 60%;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0.16s;
+}
+
+.screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--collector {
+  --tank-scale: 1;
+  left: 46%;
 }
 
 /* ------------------------------------------------------ fraction entry --
@@ -2904,7 +3330,11 @@ button {
 .screen--tank-flow .tank-entry-wrap {
   position: absolute;
   z-index: 10;
-  width: clamp(256px, 28vw, 336px);
+  /* The pad used to stand in here beside the boxes and is not in here any more,
+     so the wrap is the width of the two boxes and no wider. A transparent block
+     wider than its contents would swallow presses meant for the tank behind
+     it. */
+  width: max-content;
   left: 50%;
   top: 50%;
   opacity: 0;
@@ -2918,7 +3348,7 @@ button {
 }
 
 .screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-entry-wrap--a {
-  left: 70%;
+  left: 60%;
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
   visibility: visible;
@@ -2927,12 +3357,27 @@ button {
 }
 
 .screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-entry-wrap--b {
-  left: 83%;
+  left: 70%;
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
   visibility: visible;
   pointer-events: auto;
   transition-delay: 0.25s;
+}
+
+/* Held back the longest of the three, and on purpose: the board has a good
+   deal to do at this point - the pipes go, the taps go, the sources shrink
+   away and the collecting tank comes forward - and the boxes arrive after all
+   of it has happened, so the child is not asked a question while the thing it
+   is about is still moving. */
+.screen--tank-flow .tank-lab[data-stage="collect"] .tank-entry-wrap--collector {
+  left: 64%;
+  top: 58%;
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0.46s;
 }
 
 .screen--tank-flow .tank-entry__row {
@@ -2965,7 +3410,15 @@ button {
   color: var(--ink);
   background: linear-gradient(155deg, #fff 0%, #fbfeff 100%);
   font-family: var(--font-display);
-  font-size: clamp(26px, min(2.9vw, 4.6svh), 38px);
+  /* The box holds up to three figures, and the box does not grow to take them
+     - the two boxes and the rule between them are one fraction of a fixed
+     size, and a numerator that widened as it was written would drag the rule
+     about under it. So the figures give way instead: one figure is written at
+     full size, and two or three are set down in step. The size lives in a
+     variable so a narrower screen can lower the whole ladder at once. */
+  --slot-size: clamp(26px, min(2.9vw, 4.6svh), 38px);
+  --slot-figures: 1;
+  font-size: calc(var(--slot-size) * var(--slot-figures));
   line-height: 1;
   text-align: center;
   transition:
@@ -3000,35 +3453,132 @@ button {
 }
 
 /* --------------------------------------------------------- the number pad --
-   There is no Check button on this board any more. An answer is read the
-   moment both boxes hold a digit, so what stands beside the fraction is not a
-   button to finish with but the numbers themselves - a pad of tiles, and every
-   tile can be dragged across into a box or pressed to drop into the one that
-   is waiting.
+   There is one pad on this board, not one per question, and it is not fixed to
+   the board at all: it is pinned to the screen and set down wherever the child
+   leaves it. That is the only drag on this page - the digits are pressed, not
+   carried - so what has to read as movable is the pad itself, and the grip bar
+   along its top is what says so.
 
-   Drawn as the pieces of this game are drawn, so a tile reads as a thing to be
-   picked up rather than a character to be read: ink border, card radius, one
-   bar of shadow underneath, the display face the fractions are set in. The pad
-   holding them is the board's own panel - the glass-blue gradient of the tanks,
-   the same ink line round it.
+   Positioned `fixed` at the origin and moved by `transform`, which the script
+   writes: see the pad block in createTankFlow. `transform` is deliberately left
+   out of the transition, because a transition on it is a pad that lags behind
+   the finger holding it.
 
-   Three columns, so it is the shape of a keypad: 1 to 9, then the nought over
-   two columns with the eraser beside it.
+   Drawn as the pieces of this game are drawn - ink border, card radius, one bar
+   of shadow - and bigger than the fractions it writes, because it is pressed
+   with a thumb and read at arm's length. Three columns for the digits, then the
+   nought over two with the eraser beside it, and the Enter key across the whole
+   width underneath: the pad's own bottom rail, and the one key on it that
+   cannot be mistaken for a number.
    ------------------------------------------------------------------------ */
 
 .screen--tank-flow .tank-keypad {
+  position: fixed;
+  z-index: 40;
   display: grid;
-  width: clamp(170px, 19vw, 214px);
-  flex: 0 0 auto;
+  width: clamp(214px, 24vw, 288px);
+  left: 0;
+  top: 0;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(6px, 0.78vw, 10px);
-  padding: clamp(8px, 1vw, 13px);
+  gap: clamp(7px, 0.9vw, 12px);
+  padding: clamp(9px, 1.1vw, 14px);
   border: clamp(3px, 0.4vw, 4px) solid var(--ink);
-  border-radius: clamp(15px, 1.8vw, 22px);
+  border-radius: clamp(17px, 2vw, 24px);
   background: linear-gradient(166deg, #ffffff 0%, #eaf8ff 56%, #d8efff 100%);
   box-shadow:
     0 clamp(4px, 0.6vw, 6px) 0 var(--shadow),
     0 clamp(9px, 1.2vw, 14px) clamp(11px, 1.5vw, 18px) rgba(24, 88, 118, 0.14);
+  /* Every bare part of the pad is a handle, so a finger on one is moving the
+     pad and never scrolling the page under it. */
+  touch-action: none;
+  transition:
+    opacity 0.28s ease,
+    visibility 0s,
+    box-shadow 0.2s ease;
+  will-change: transform;
+}
+
+/* No question open, so no pad: it arrives with the first set of boxes and goes
+   when the last fraction has been entered. The visibility waits on the fade so
+   the pad is seen to go, and comes back the instant it is wanted. */
+.screen--tank-flow .tank-keypad.is-idle {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.28s ease,
+    visibility 0s linear 0.28s;
+}
+
+/* In the air. Lifted off the board by a deeper shadow rather than by a scale,
+   because the transform is the pad's position and cannot be spent on anything
+   else. */
+.screen--tank-flow .tank-keypad.is-dragging {
+  box-shadow:
+    0 clamp(5px, 0.7vw, 8px) 0 var(--shadow),
+    0 clamp(16px, 2vw, 26px) clamp(18px, 2.4vw, 32px) rgba(24, 88, 118, 0.3);
+}
+
+/* While the voice has the screen, the pad steps back with the board it belongs
+   to - the scene is dimmed by its own rule, and this is the pad's half of it. */
+.screen--tank-flow.is-listening .tank-keypad {
+  opacity: 0.5;
+  filter: saturate(0.72);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------- the grip --
+   The bar the pad is carried by: two ruled lines, the width of a thumb, in the
+   place a window's title bar would be. It is a real button, so the pad can also
+   be moved with the arrow keys by a child who is not using a finger.
+   ---------------------------------------------------------------------- */
+
+.screen--tank-flow .tank-keypad__grip {
+  display: grid;
+  grid-column: 1 / -1;
+  height: clamp(20px, 2.2vw, 28px);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: clamp(8px, 0.9vw, 11px);
+  background: linear-gradient(180deg, #d9eefb 0%, #bfe1f5 100%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.screen--tank-flow .tank-keypad__grip:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e7f6ff 0%, #cbe9fb 100%);
+}
+
+.screen--tank-flow .tank-keypad__grip:focus-visible {
+  outline: 4px solid rgba(26, 145, 230, 0.34);
+  outline-offset: 2px;
+}
+
+.screen--tank-flow .tank-keypad.is-dragging .tank-keypad__grip {
+  cursor: grabbing;
+  background: linear-gradient(180deg, #cbe9fb 0%, #a9d6ef 100%);
+}
+
+/* Two bars rather than a row of dots, so the handle reads the same at every
+   size the pad is drawn at. */
+.screen--tank-flow .tank-keypad__grip-bars {
+  display: block;
+  width: clamp(34px, 4vw, 46px);
+  height: 8px;
+  background: repeating-linear-gradient(
+    180deg,
+    #6d93aa 0 3px,
+    transparent 3px 5px
+  );
+  opacity: 0.85;
+  pointer-events: none;
 }
 
 .screen--tank-flow .tank-key {
@@ -3043,22 +3593,22 @@ button {
   display: grid;
   width: 100%;
   min-width: 0;
-  height: clamp(38px, min(4.3vw, 6.2svh), 54px);
+  height: clamp(46px, min(5.2vw, 7.4svh), 66px);
   place-items: center;
   padding: 0;
   border: clamp(2px, 0.3vw, 3px) solid var(--ink);
-  border-radius: clamp(12px, 1.4vw, 18px);
+  border-radius: clamp(13px, 1.5vw, 19px);
   color: var(--ink);
   background: linear-gradient(158deg, #ffffff 0%, var(--key-tint) 100%);
   box-shadow: 0 clamp(4px, 0.46vw, 6px) 0 var(--key-bar);
-  /* The cursor says it before anything else does: these are carried, not
-     clicked. */
-  cursor: grab;
+  /* Pressed, not carried. Nothing is dragged out of this pad any more - the
+     pad itself is the thing that moves - so the cursor is a button's. */
+  cursor: pointer;
   font-family: var(--font-display);
-  font-size: clamp(23px, min(2.5vw, 3.9svh), 32px);
+  font-size: clamp(27px, min(3vw, 4.6svh), 38px);
   line-height: 1;
-  /* A finger on a tile is dragging it, never scrolling the page under it, and
-     never selecting the digit on it. */
+  /* A finger on a tile presses it, never scrolls the page under it, and never
+     selects the digit on it. */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -3085,15 +3635,22 @@ button {
    through the rainbow the way the digits run through their order - the same
    tile in ten hues rather than ten different tiles. Each pair is a pale tint
    for the face and a stronger cut of it for the bar underneath, so every one
-   of them keeps the ink text legible at any size. */
+   of them keeps the ink text legible at any size.
+
+   It is a rainbow with two colours cut out of it: green and red. A pad the
+   child is typing an answer on cannot have a green tile and a red tile
+   standing in it, because green and red are what this game says yes and no
+   with - so the run goes through the blues, the violets, the warms and the
+   teals instead, and the three tiles that used to be mint, lime and salmon
+   are periwinkle, orchid and denim. */
 .screen--tank-flow .tank-key[data-key-digit="1"] {
   --key-tint: #d9f0ff;
   --key-bar: #7cc7f2;
 }
 
 .screen--tank-flow .tank-key[data-key-digit="2"] {
-  --key-tint: #dcf7e4;
-  --key-bar: #7ddb9c;
+  --key-tint: #e3e9ff;
+  --key-bar: #8fa8f7;
 }
 
 .screen--tank-flow .tank-key[data-key-digit="3"] {
@@ -3122,13 +3679,13 @@ button {
 }
 
 .screen--tank-flow .tank-key[data-key-digit="8"] {
-  --key-tint: #eaf7cd;
-  --key-bar: #aed456;
+  --key-tint: #f9e2fb;
+  --key-bar: #dd8ae0;
 }
 
 .screen--tank-flow .tank-key[data-key-digit="9"] {
-  --key-tint: #ffe1dc;
-  --key-bar: #ff9b8c;
+  --key-tint: #e2edf6;
+  --key-bar: #7f9dbd;
 }
 
 .screen--tank-flow .tank-key[data-key-digit="0"] {
@@ -3137,11 +3694,28 @@ button {
 }
 
 .screen--tank-flow .tank-key--erase {
-  --key-tint: #ffedef;
-  --key-bar: #f1a0a9;
-  color: #c3323f;
-  cursor: pointer;
-  font-size: clamp(19px, min(2.1vw, 3.3svh), 26px);
+  /* Slate, not red. Erasing is not a wrong answer, and this key sits on the
+     same pad as the digits the child is answering with. */
+  --key-tint: #eef4f9;
+  --key-bar: #9fb8cf;
+  color: #3c5a72;
+  font-size: clamp(21px, min(2.4vw, 3.7svh), 29px);
+}
+
+/* The bottom rail of the pad, and the only way a fraction is submitted. It runs
+   the whole width, so it is plainly not one of the numbers - and it is the blue
+   of every other button in the game, because that is what this game's "I have
+   finished" button looks like. */
+.screen--tank-flow .tank-key--enter {
+  --key-tint: #7fd2fb;
+  --key-bar: #1177b8;
+  grid-column: 1 / -1;
+  height: clamp(42px, min(4.8vw, 6.8svh), 58px);
+  margin-top: clamp(1px, 0.2vw, 3px);
+  color: #06334f;
+  background: linear-gradient(168deg, #b6ecff 0%, var(--key-tint) 100%);
+  font-size: clamp(20px, min(2.2vw, 3.4svh), 27px);
+  letter-spacing: 0.02em;
 }
 
 .screen--tank-flow .tank-key__erase {
@@ -3159,7 +3733,7 @@ button {
 
 .screen--tank-flow .tank-key__erase-cross {
   fill: none;
-  stroke: #c3323f;
+  stroke: #3c5a72;
   stroke-width: 2.4;
   stroke-linecap: round;
 }
@@ -3180,15 +3754,6 @@ button {
   outline-offset: 3px;
 }
 
-/* The tile that is being carried has left the pad: the one left behind is the
-   space it came out of, so it dims and sinks rather than staying pressable. */
-.screen--tank-flow .tank-key.is-lifted {
-  cursor: grabbing;
-  opacity: 0.34;
-  transform: scale(0.92);
-  box-shadow: none;
-}
-
 .screen--tank-flow .tank-key:disabled {
   cursor: default;
   filter: grayscale(0.45);
@@ -3196,15 +3761,31 @@ button {
 }
 
 /* --------------------------------------------------------------- the boxes --
-   With no button to press, the box that a number is about to go into has to be
-   visible - so the waiting box wears a blue ring, and the box a tile is being
-   held over wears a dashed one. The two are never on at the same time: a drag
-   aims itself, and its target wins.
+   The pad writes into one box at a time, and which one has to be visible before
+   a key is pressed rather than after - so the waiting box wears a blue ring,
+   and pressing 4 while it is on the numerator is plainly writing a numerator.
    ------------------------------------------------------------------------ */
 
 .screen--tank-flow .tank-slot {
   position: relative;
   display: block;
+}
+
+.screen--tank-flow .tank-fraction-input input[data-len="2"] {
+  --slot-figures: 0.86;
+  letter-spacing: -0.01em;
+}
+
+.screen--tank-flow .tank-fraction-input input[data-len="3"] {
+  --slot-figures: 0.7;
+  letter-spacing: -0.02em;
+}
+
+/* A fourth figure pressed into a box that already holds three. The press is
+   refused rather than shuffling the first figure out, so the box has to say
+   so itself - one nudge, and the three figures already there stay put. */
+.screen--tank-flow .tank-slot.is-full input {
+  animation: tank-slot-full 0.32s ease;
 }
 
 .screen--tank-flow .tank-slot.is-active input:not(:disabled) {
@@ -3213,16 +3794,8 @@ button {
   outline-offset: 3px;
 }
 
-.screen--tank-flow .tank-slot.is-target input:not(:disabled) {
-  border-color: var(--blue-dark);
-  background: linear-gradient(155deg, #f2fbff 0%, #dcf3ff 100%);
-  outline: clamp(3px, 0.4vw, 4px) dashed rgba(22, 136, 213, 0.62);
-  outline-offset: 4px;
-  transform: scale(1.05);
-}
-
-/* A number landing is worth one beat of movement - it is the only thing that
-   happens between the drop and the verdict. */
+/* A number landing is worth one beat of movement, so a digit is seen to arrive
+   in the box rather than simply being there. */
 .screen--tank-flow .tank-slot.is-filling input {
   animation: tank-slot-fill 0.34s ease;
 }
@@ -3231,6 +3804,13 @@ button {
    colour, and colouring the boxes puts the mark where the mistake is; the red
    and the green are the verdict colours of every other section. */
 .screen--tank-flow .tank-entry.is-wrong {
+  animation: tank-entry-shake 0.48s ease both;
+}
+
+/* Enter pressed on half a fraction, which is not a wrong answer - so it gets
+   the shake and nothing else. The boxes keep their own colour, because there is
+   nothing yet to be right or wrong about. */
+.screen--tank-flow .tank-entry.is-incomplete {
   animation: tank-entry-shake 0.48s ease both;
 }
 
@@ -3290,8 +3870,10 @@ button {
   transition: opacity 0.42s ease 0.2s, visibility 0s linear 0.62s;
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .pipe-network,
-.screen--tank-flow .tank-lab[data-stage="complete"] .pipe-network {
+/* Shown for the pour and for nothing else. Once the water has arrived the
+   plumbing has no more to say, and the board it was crossing is needed for the
+   question about what arrived. */
+.screen--tank-flow .tank-lab[data-stage="combine"] .pipe-network {
   opacity: 1;
   visibility: visible;
   transition-delay: 0.16s, 0s;
@@ -3307,8 +3889,8 @@ button {
    because a CSS filter is in screen pixels too: a path nudged down inside the
    canvas would be nudged by a different amount at every stage. */
 .screen--tank-flow .pipe-branch {
-  --pipe: clamp(22px, min(2.4vw, 3.9svh), 31px);
-  filter: drop-shadow(0 clamp(3px, 0.4vw, 5px) 0 rgba(24, 84, 118, 0.28));
+  --pipe: clamp(15px, min(1.65vw, 2.7svh), 22px);
+  filter: drop-shadow(0 clamp(2px, 0.3vw, 4px) 4px rgba(24, 84, 118, 0.18));
 }
 
 .screen--tank-flow .pipe-branch path {
@@ -3321,8 +3903,8 @@ button {
 /* The ink line every other thing on this board is drawn with, here as the
    widest of the concentric strokes. */
 .screen--tank-flow .pipe-branch__casing {
-  stroke: var(--ink);
-  stroke-width: calc(var(--pipe) + 8px);
+  stroke: #173f59;
+  stroke-width: calc(var(--pipe) + 6px);
 }
 
 /* Then the three that shade it. Each is narrower and lighter than the one
@@ -3330,29 +3912,29 @@ button {
    what the eye reads is a round tube - which is the one way to shade this: see
    the pipework block in pages.js for why a gradient cannot. */
 .screen--tank-flow .pipe-branch__body {
-  stroke: #0f8dc6;
+  stroke: #0b7fac;
   stroke-width: var(--pipe);
 }
 
 .screen--tank-flow .pipe-branch__sheen {
-  stroke: #3cc7f5;
-  stroke-width: calc(var(--pipe) * 0.66);
+  stroke: #44cae9;
+  stroke-width: calc(var(--pipe) * 0.58);
 }
 
 .screen--tank-flow .pipe-branch__gloss {
-  stroke: rgba(255, 255, 255, 0.88);
-  stroke-width: calc(var(--pipe) * 0.2);
+  stroke: rgba(236, 255, 255, 0.9);
+  stroke-width: calc(var(--pipe) * 0.14);
 }
 
 /* The water on its way through: dashed, so the movement has something to be
    seen in, and the cyan the top of a water band is drawn in. */
 .screen--tank-flow .pipe-branch__flow {
-  stroke: rgba(255, 255, 255, 0.95);
-  stroke-width: calc(var(--pipe) * 0.46);
-  stroke-dasharray: 15 13;
+  stroke: rgba(232, 255, 255, 0.98);
+  stroke-width: calc(var(--pipe) * 0.24);
+  stroke-dasharray: 3 13;
   stroke-dashoffset: 0;
   opacity: 0;
-  filter: drop-shadow(0 0 6px rgba(190, 245, 255, 0.9));
+  filter: drop-shadow(0 0 4px rgba(190, 245, 255, 0.82));
 }
 
 .screen--tank-flow .pipe-branch.is-flowing .pipe-branch__flow {
@@ -3363,26 +3945,21 @@ button {
 /* A run that has been used keeps a trace of the water in it, so at the end of
    the experiment the board still shows which way the water went. */
 .screen--tank-flow .pipe-branch.is-used .pipe-branch__sheen {
-  stroke: #7ee0ff;
+  stroke: #69d8ee;
 }
 
 /* ---------------------------------------------------------------- taps --
-   A handwheel on a stem on a collar clamped round the pipe, drawn in SVG so it
-   carries the same ink outline as the cards and the tanks - and so the collar
-   lands on the middle of the pipe at every size. The whole box is the tap
-   target, which on a phone is the thing that matters.
-
-   The nub on the rim is what makes the control readable: a wheel of spokes is
-   the same picture at every angle, so shut and open would look alike. The nub
-   stands at the top while the tap is shut and swings a quarter turn round when
-   it is opened.
+   A slim enamel quarter-turn handle over a polished metal fitting. The artwork
+   is visually compact, while its transparent button remains generous enough
+   for a child's finger. The long handle turns through a true ninety degrees,
+   making open and closed distinct even without colour.
    ---------------------------------------------------------------------- */
 
 .screen--tank-flow .tank-valve {
   /* One number sizes the whole tap: the art fills its box, and the box is as
      tall as the art is - a wheel over a stem over a collar - rather than
      square. */
-  --valve: clamp(58px, min(7.2vw, 11.2svh), 96px);
+  --valve: clamp(58px, min(6.6vw, 10.2svh), 88px);
   position: absolute;
   z-index: 12;
   display: block;
@@ -3420,8 +3997,8 @@ button {
   top: calc(52.25% - 0.427 * var(--valve));
 }
 
-.screen--tank-flow .tank-lab[data-stage="combine"] .tank-valve,
-.screen--tank-flow .tank-lab[data-stage="complete"] .tank-valve {
+/* With the pipes they stand on, and gone with them. */
+.screen--tank-flow .tank-lab[data-stage="combine"] .tank-valve {
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
   visibility: visible;
@@ -3433,75 +4010,122 @@ button {
   width: 100%;
   height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 3px 0 rgba(24, 84, 118, 0.22));
+  filter: drop-shadow(0 3px 4px rgba(24, 84, 118, 0.22));
 }
 
-/* The ink line, at the one width, on every part of the tap - so the flanges,
-   the housing, the stem and the flower read as one object rather than a dozen
-   drawn things that happen to touch. */
-.screen--tank-flow .tank-valve__flange,
+/* One restrained navy keyline ties the steel body and enamel handle together. */
+.screen--tank-flow .tank-valve__coupling,
 .screen--tank-flow .tank-valve__housing,
+.screen--tank-flow .tank-valve__bonnet,
 .screen--tank-flow .tank-valve__stem,
-.screen--tank-flow .tank-valve__petal,
-.screen--tank-flow .tank-valve__disc,
-.screen--tank-flow .tank-valve__hub {
-  stroke: var(--ink);
-  stroke-width: 5;
+.screen--tank-flow .tank-valve__handle,
+.screen--tank-flow .tank-valve__hub,
+.screen--tank-flow .tank-valve__hub-core {
+  stroke: #173b56;
+  stroke-width: 3.4;
   stroke-linejoin: round;
 }
 
-.screen--tank-flow .tank-valve__glint,
-.screen--tank-flow .tank-valve__housing-gloss {
+.screen--tank-flow .tank-valve__soft-shadow {
+  fill: rgba(20, 60, 84, 0.16);
+  filter: blur(1.4px);
+}
+
+.screen--tank-flow .tank-valve__housing-shade {
+  fill: rgba(29, 76, 101, 0.2);
+}
+
+.screen--tank-flow .tank-valve__coupling-lines {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.78);
+  stroke: rgba(226, 243, 249, 0.62);
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
+.screen--tank-flow .tank-valve__housing-gloss,
+.screen--tank-flow .tank-valve__stem-gloss,
+.screen--tank-flow .tank-valve__handle-gloss,
+.screen--tank-flow .tank-valve__hub-glint {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.76);
   stroke-linecap: round;
 }
 
-.screen--tank-flow .tank-valve__glint {
-  stroke-width: 4;
-}
-
 .screen--tank-flow .tank-valve__housing-gloss {
-  stroke-width: 6;
+  stroke-width: 3.2;
 }
 
-/* The wheel turns about its own middle, and the nub goes round with it. The
-   origin is written out in view-box units rather than left to the middle of a
-   box the nub has pulled upwards. */
+.screen--tank-flow .tank-valve__stem-gloss,
+.screen--tank-flow .tank-valve__handle-gloss {
+  stroke-width: 2.2;
+}
+
+.screen--tank-flow .tank-valve__hub-glint {
+  stroke-width: 2;
+}
+
+.screen--tank-flow .tank-valve__handle-marker {
+  fill: #ddfcff;
+  stroke: #07537c;
+  stroke-width: 1.8;
+}
+
+/* The named wheel hook is retained for the controller, although the visible
+   control is now a lever. */
 .screen--tank-flow .tank-valve__wheel {
   transform-box: view-box;
-  transform-origin: 55px 46px;
+  transform-origin: 55px 33px;
   transition: transform 0.52s cubic-bezier(0.2, 1.25, 0.3, 1);
 }
 
-/* Shut, and nothing to do with it yet. Greyed out, and the padlock sits in the
-   middle of the bar - one glyph rather than a word, so there is nothing to
-   read, and in the middle rather than beside it because beside it the badge
-   lands on the pipe. */
+/* The padlock is drawn in the SVG rather than supplied by an operating-system
+   emoji font, so its weight and placement are stable everywhere. */
+.screen--tank-flow .tank-valve__lock {
+  opacity: 0;
+  transform: scale(0.82);
+  transform-box: view-box;
+  transform-origin: 55px 33px;
+  transition: opacity 0.2s ease, transform 0.24s ease;
+}
+
+.screen--tank-flow .tank-valve__lock-badge {
+  fill: rgba(249, 253, 255, 0.96);
+  stroke: #173b56;
+  stroke-width: 2.4;
+  filter: drop-shadow(0 2px 2px rgba(24, 84, 118, 0.22));
+}
+
+.screen--tank-flow .tank-valve__lock-shackle {
+  fill: none;
+  stroke: #315d74;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+
+.screen--tank-flow .tank-valve__lock-body {
+  fill: #7396a8;
+  stroke: #315d74;
+  stroke-width: 1.8;
+}
+
+.screen--tank-flow .tank-valve__lock-key {
+  fill: #f8fdff;
+  stroke: #f8fdff;
+  stroke-linecap: round;
+  stroke-width: 1.4;
+}
+
 .screen--tank-flow .tank-valve:disabled:not(.is-open) {
   cursor: not-allowed;
 }
 
 .screen--tank-flow .tank-valve:disabled:not(.is-open) .tank-valve__art {
-  filter: grayscale(0.62) opacity(0.62);
+  filter: grayscale(0.42) opacity(0.72) drop-shadow(0 2px 3px rgba(24, 84, 118, 0.16));
 }
 
-.screen--tank-flow .tank-valve:disabled:not(.is-open)::after {
-  position: absolute;
-  display: grid;
-  width: 26px;
-  height: 26px;
-  top: 27.1%;
-  left: 50%;
-  place-items: center;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 0 rgba(24, 84, 118, 0.24);
-  content: "\1f512";
-  font-size: 13px;
-  line-height: 1;
-  transform: translate(-50%, -50%);
+.screen--tank-flow .tank-valve:disabled:not(.is-open) .tank-valve__lock {
+  opacity: 1;
+  transform: scale(1);
 }
 
 /* Open, and waiting: the bar rocks, which is the only thing on the board that
@@ -3513,21 +4137,19 @@ button {
 .screen--tank-flow .tank-valve:hover:not(:disabled) .tank-valve__wheel,
 .screen--tank-flow .tank-valve:focus-visible:not(:disabled) .tank-valve__wheel {
   animation: none;
-  transform: scale(1.08);
+  transform: scale(1.05);
 }
 
 .screen--tank-flow .tank-valve:focus-visible {
-  outline: 4px solid rgba(255, 196, 71, 0.85);
+  outline: 4px solid rgba(64, 202, 238, 0.82);
   outline-offset: 2px;
   border-radius: 18px;
 }
 
-/* Turned, and the rocking stopped. Thirty degrees rather than ninety: the
-   flower has six petals, so it comes back to the same picture every sixty, and
-   half of sixty is as far from where it started as it can get. */
+/* A true quarter turn makes the open state obvious. */
 .screen--tank-flow .tank-valve.is-open .tank-valve__wheel {
   animation: none;
-  transform: rotate(30deg);
+  transform: rotate(-90deg);
 }
 
 /* -------------------------------------------------------------- actions --
@@ -3542,7 +4164,380 @@ button {
   transform: translateY(0);
 }
 
-/* ================================================== 11. travelling pieces =
+/* ==================================================== 11. page: tank equation =
+   The screen the water lab hands the child on to, and the last of section 4.
+   Everything on it has already been answered: this is the experiment written
+   down, not another question.
+
+   It is one grid, five columns wide and two rows deep, and the two rows are
+   the whole of the idea. The top row is the water - tank, plus, tank, equals,
+   tank - and the bottom row is the same sentence in figures, in the same five
+   columns. So a fraction stands directly under the tank it is a reading of and
+   the plus in figures stands directly under the plus in water, and nothing has
+   to be explained in words: what is above a number is what that number says.
+
+   The columns arrive one at a time rather than all together, which is what the
+   `is-shown` class below is for - see createTankEquation in app.js for the
+   order and the timing. A column that has not arrived is not drawn and is not
+   read out either.
+
+   The tanks are the lab's own tanks, drawn by the same rules - see the shared
+   art block in section 10 - so the tank a child poured and the tank in this
+   sentence are plainly the same object. What this page adds is only how big
+   they are and where they stand.
+
+   The viewport rules for this board live in responsive.css, section 10.
+   ======================================================================== */
+
+.screen--tank-equation {
+  width: min(1080px, 100%);
+}
+
+/* One block, centred: unlike the lab there is nothing here that grows or moves
+   about, so the sentence sits in the middle of the room it has. */
+.screen--tank-equation .page-body {
+  justify-content: center;
+  gap: clamp(10px, 2.2svh, 26px);
+}
+
+/* ------------------------------------------------------------ no banner --
+   Every other page of the game opens with the blue banner and the sentence it
+   is asking. This one does not, and that is the difference between a question
+   and a conclusion: there is nothing here to answer, so there is nothing to
+   ask, and a title reading "now add the two fractions" would only stand
+   between the child and the tanks adding them.
+
+   What the banner's room is spent on instead is the tanks, which are the
+   largest they are anywhere in the game on this screen. The sentence itself is
+   still in the page as a heading for a screen reader - see
+   tankEquationMarkup in pages.js - because a reader has no picture to take it
+   from.
+   ---------------------------------------------------------------------- */
+
+/* ----------------------------------------------------------- the sentence -- */
+
+.screen--tank-equation .equation-board {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Five columns of whatever width their contents need, and both rows sized the
+   same way - so the grid is the sentence rather than a table the sentence has
+   been fitted into. The two tank columns and the total column come out the
+   same width as each other because the tanks in them are the same size, which
+   is what keeps every fraction centred under its own tank.
+
+   The row gap is the only place the two rows are held apart, and it is kept
+   tight on purpose: a fraction has to read as belonging to the tank above it. */
+.screen--tank-equation .equation-grid {
+  display: grid;
+  max-width: 100%;
+  grid-template-columns: repeat(5, auto);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.4svh, 16px) clamp(4px, 1.4vw, 22px);
+}
+
+/* A cell of the sentence, before it has arrived and after. Held back rather
+   than hidden - `opacity` and a small lift, no `visibility` - because a column
+   that is coming is a column whose room has already been made: the grid is
+   laid out from all five columns at once, so nothing shifts as they land. */
+.screen--tank-equation .equation-cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(16px) scale(0.9);
+  transition:
+    opacity 0.3s ease,
+    transform 0.48s cubic-bezier(0.2, 1.24, 0.32, 1);
+}
+
+.screen--tank-equation .equation-cell.is-shown {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* The tanks stand on one line, so a column whose tank is shorter than its
+   neighbour's is still standing on the same floor. */
+.screen--tank-equation .equation-cell--tank {
+  align-items: flex-end;
+}
+
+/* The biggest tanks in the game. With no banner over the board the height the
+   banner used to take is theirs, and this is the screen to spend it on: the
+   whole of the sum is a picture of three tanks, and the numbers under them are
+   a caption on that picture. The `svh` term is what keeps three of them and
+   their figures inside a short window. */
+.screen--tank-equation .equation-tank {
+  width: clamp(108px, min(24vw, 33svh), 266px);
+}
+
+/* The sum has no water in it to move, so the bubbles are stilled - they are
+   the one thing on a tank that says "this is happening now", and nothing is
+   happening on this screen. */
+.screen--tank-equation .tank-water-band__bubbles {
+  animation: none;
+}
+
+/* ------------------------------------------------------- the figures row --
+   A fraction, drawn as the boxes the child typed into on the lab screen: the
+   same ink border, the same radius, the same display face. So the sum reads as
+   the answers they wrote, set down in a line, rather than as a new kind of
+   thing printed for them.
+
+   What is added here is colour. These are the cards of this game, and the
+   cards of this game are candy-coloured - a white face, a heavy ink line round
+   it, and a stack of bright bands under the bottom edge - so the fractions in
+   the sum are drawn that way too, one colour per column. It also does a job:
+   three fractions in a row of identical white boxes read as one long number,
+   and three fractions in three colours read as three fractions.
+
+   The colours are violet and amber, and blue for the tank the water arrived
+   in. Not red and not green - green is what the answer turns when it lands
+   (see the merge below), and it can only mean that if nothing else on the
+   board is wearing it first.
+   ---------------------------------------------------------------------- */
+
+.screen--tank-equation .equation-fraction {
+  /* Column A. The other two override it; anything that is not a column of the
+     sum falls back to this, so a chip can never be left without a colour. */
+  --chip: #a95bea;
+  --chip-soft: #e3cdf8;
+  display: grid;
+  grid-template-rows: auto 6px auto;
+  justify-items: stretch;
+  gap: 6px;
+}
+
+.screen--tank-equation .equation-cell--b .equation-fraction {
+  --chip: #ffb02e;
+  --chip-soft: #ffe0ab;
+}
+
+.screen--tank-equation .equation-cell--total .equation-fraction {
+  --chip: #25aef2;
+  --chip-soft: #bfe6fb;
+}
+
+/* The face takes the faintest wash of its own colour rather than a flat white,
+   so a chip is coloured all through and not only along its bottom edge - and
+   the wash is kept low enough that the ink numeral on it is the darkest thing
+   in the box by a long way. */
+.screen--tank-equation .equation-box {
+  display: grid;
+  min-width: clamp(54px, 6.6vw, 92px);
+  min-height: clamp(50px, min(6.8vw, 9.2svh), 80px);
+  place-items: center;
+  padding: 2px clamp(5px, 0.7vw, 9px);
+  border: clamp(3px, 0.42vw, 4px) solid var(--ink);
+  border-radius: clamp(14px, 1.5vw, 19px);
+  color: var(--ink);
+  background: linear-gradient(
+    158deg,
+    #fff 0%,
+    color-mix(in srgb, var(--chip) 16%, #fff) 100%
+  );
+  font-family: var(--font-display);
+  font-size: clamp(28px, min(3.4vw, 5.2svh), 48px);
+  line-height: 1;
+  transition:
+    background 0.34s ease,
+    box-shadow 0.34s ease;
+}
+
+/* The stack of bands, under the denominator alone: under the numerator a bar
+   lands where the fraction rule goes and is read as the rule, which is the one
+   line here that has to be unmistakable. Two bands rather than one, the second
+   a pale cut of the first, because that is the edge the cards of sections 1 to
+   3 are drawn with - and then the board's own shadow behind both, so the chip
+   still sits on the page rather than floating off it. */
+.screen--tank-equation .equation-fraction .equation-box:last-child {
+  box-shadow:
+    0 clamp(5px, 0.6vw, 7px) 0 var(--chip),
+    0 clamp(9px, 1.1vw, 13px) 0 var(--chip-soft),
+    clamp(3px, 0.4vw, 5px) clamp(11px, 1.3vw, 15px) 0 rgba(79, 151, 194, 0.16);
+}
+
+/* ------------------------------------------------------------- the merge --
+   The point of the screen, and the only thing on it that changes after it has
+   arrived. The box holds two states - `1+2`, and the `3` those add up to - and
+   both are laid in the same grid cell, so they are the same box at the same
+   width in the same place, and the swap between them moves nothing else in the
+   sentence.
+
+   Then they trade. The `1` and the `2` slide in towards the middle while the
+   plus closes up between them, all three fading as they go; the `3` arrives
+   where the two of them met, from nothing, on the overshoot easing this game
+   pops every earned thing in with. The two movements overlap by design - the
+   result is already coming up as the terms are going - because what is being
+   shown is two numbers becoming one number, not two numbers leaving and a
+   third arriving.
+
+   The green is the same green a right answer is marked with everywhere else in
+   the game. This box is the answer.
+   ---------------------------------------------------------------------- */
+
+.screen--tank-equation .equation-box--sum {
+  position: relative;
+  display: grid;
+  color: var(--ink);
+  grid-template-areas: "sum";
+  letter-spacing: -0.01em;
+  transition:
+    border-color 0.34s ease,
+    box-shadow 0.34s ease,
+    background 0.34s ease;
+}
+
+/* Both states in the one cell, so the box is sized by the wider of them and
+   never resizes as they trade. */
+.screen--tank-equation .equation-sum__terms,
+.screen--tank-equation .equation-sum__result {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  grid-area: sum;
+  line-height: 1;
+}
+
+/* `1+2` while it is `1+2`: a size down, because three characters are standing
+   where every other box has one. */
+.screen--tank-equation .equation-sum__terms {
+  font-size: clamp(21px, min(2.5vw, 3.8svh), 34px);
+}
+
+.screen--tank-equation .equation-sum__term,
+.screen--tank-equation .equation-sum__plus {
+  display: block;
+  transition:
+    opacity 0.28s ease,
+    transform 0.42s cubic-bezier(0.45, 0, 0.35, 1);
+}
+
+.screen--tank-equation .equation-sum__plus {
+  padding-inline: 0.06em;
+}
+
+/* The result, at the full size of a numerator - it is one number now - and
+   waiting at nothing until the two terms come together. */
+.screen--tank-equation .equation-sum__result {
+  font-size: clamp(28px, min(3.4vw, 5.2svh), 48px);
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity 0.2s ease 0.16s,
+    transform 0.46s cubic-bezier(0.2, 1.5, 0.32, 1) 0.16s;
+}
+
+/* Closing up: the two terms travel the width of the plus that was between them
+   and fade, and the plus itself shuts to nothing where it stands. */
+.screen--tank-equation .equation-box--sum.is-merged .equation-sum__term:first-child {
+  opacity: 0;
+  transform: translateX(0.52em);
+}
+
+.screen--tank-equation .equation-box--sum.is-merged .equation-sum__term:last-child {
+  opacity: 0;
+  transform: translateX(-0.52em);
+}
+
+.screen--tank-equation .equation-box--sum.is-merged .equation-sum__plus {
+  opacity: 0;
+  transform: scaleX(0.1);
+}
+
+.screen--tank-equation .equation-box--sum.is-merged .equation-sum__result {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* The box takes the answer's own colour as the answer lands in it - one ring of
+   green, the way a right card is marked in every other section. It is green
+   only from this moment: until the two terms come together the column is blue
+   like the other two, so the green arriving is the thing that says "this is the
+   answer" rather than a colour that was already sitting there waiting. */
+.screen--tank-equation .equation-box--sum.is-merged {
+  border-color: #14824a;
+  box-shadow: 0 0 0 clamp(3px, 0.36vw, 4px) rgba(32, 185, 98, 0.24);
+}
+
+/* And the chip under it turns with it - face, bands and all - so the answer is
+   one green object rather than a green ring on a blue card. Driven off the grid
+   because which column the answer is in is the controller's to say; see
+   mergeSum in app.js. */
+.screen--tank-equation .equation-grid.is-merged .equation-cell--total .equation-fraction {
+  --chip: var(--green);
+  --chip-soft: #b3ecca;
+}
+
+/* And the water the figures are about, lit as they add up: the tank and the
+   numbers under it are one fact, so they are marked at one moment. The class is
+   put on the grid rather than read off the box with `:has`, because which tank
+   this is about is the controller's to say and not the stylesheet's to work
+   out. */
+.screen--tank-equation .equation-cell--total .tank-visual {
+  transition: filter 0.42s ease;
+}
+
+.screen--tank-equation .equation-grid.is-merged .equation-cell--total .tank-visual {
+  filter:
+    drop-shadow(0 8px 7px rgba(28, 88, 124, 0.18))
+    drop-shadow(0 0 12px rgba(32, 185, 98, 0.55));
+}
+
+.screen--tank-equation .equation-fraction__line {
+  width: 100%;
+  height: 6px;
+  align-self: center;
+  border-radius: 99px;
+  background: var(--ink);
+}
+
+/* ---------------------------------------------------------------- signs --
+   Written twice over - once between the tanks and once between the fractions -
+   because the sentence is being said twice over, and a sign that appeared in
+   only one of the two rows would make the other row look like a list.
+
+   The ink of the board, at the weight of the display face, and no box around
+   it: an operator is not a thing to be picked up, and everything on this game
+   that wears a border is. -------------------------------------------------- */
+
+.screen--tank-equation .equation-cell--op {
+  padding-inline: clamp(1px, 0.5vw, 8px);
+}
+
+.screen--tank-equation .equation-sign {
+  color: #4f6d84;
+  font-family: var(--font-display);
+  font-size: clamp(24px, min(3vw, 4.8svh), 46px);
+  line-height: 1;
+}
+
+/* The sign between the tanks is the taller of the two, because it is spanning
+   a tank rather than a box. */
+.screen--tank-equation .equation-cell--op-figure .equation-sign {
+  font-size: clamp(22px, min(2.6vw, 4.2svh), 40px);
+}
+
+/* ------------------------------------------------------------- the way on --
+   Nothing here is answered, so the way on waits on the sentence being
+   finished: the last column lands, and the button arrives with the confetti.
+   ---------------------------------------------------------------------- */
+
+.screen--tank-equation.is-next-ready .replay-button,
+.screen--tank-equation.is-next-ready .lesson-next {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* ================================================== 12. travelling pieces =
    A piece in flight is appended to <body>, above every screen, so it is not
    clipped by the card it left or the tray it is heading for. Unscoped for the
    same reason - it has no screen to be scoped to while it travels.
@@ -3578,39 +4573,6 @@ button {
   text-anchor: middle;
 }
 
-/* A number on its way from the pad to a box. Sized in script from the tile
-   it was lifted out of, so it is that tile in the air rather than a stand-in
-   for it, and blind to the pointer - what is under the finger has to be the
-   board it is being carried over. */
-.tank-key-ghost {
-  /* Set from the tile in script, so the colour of the digit travels with it. */
-  --key-tint: #e9f8ff;
-  --key-bar: var(--shadow);
-  position: fixed;
-  z-index: 60;
-  display: grid;
-  top: 0;
-  left: 0;
-  place-items: center;
-  border: 3px solid var(--ink);
-  border-radius: 16px;
-  color: var(--ink);
-  background: linear-gradient(158deg, #ffffff 0%, var(--key-tint) 100%);
-  box-shadow:
-    0 7px 0 var(--key-bar),
-    0 16px 22px rgba(24, 88, 118, 0.3);
-  opacity: 0;
-  font-family: var(--font-display);
-  line-height: 1;
-  pointer-events: none;
-  transform-origin: 50% 50%;
-  will-change: transform;
-}
-
-.tank-key-ghost.is-carried {
-  opacity: 1;
-}
-
 .flying-slice {
   position: fixed;
   z-index: 50;
@@ -3633,4 +4595,32 @@ button {
 .flying-slice--outline .mini-slice__flesh,
 .flying-slice--outline .mini-slice__rind {
   fill: #fff;
+}
+
+/* Section 2's pieces. One piece of a picture, drawn plainly: the colour is
+   the food's own and is set on the element by pages.js, because a piece of
+   chocolate and a piece of orange are not the same colour - so all the
+   stylesheet owns is the cut edge round it and the number written inside.
+
+   Unscoped, with the travelling pieces, because these are drawn at whatever
+   size the tray they are in allows rather than at a size of their own. */
+.lesson-piece__face {
+  stroke: #17232b;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+/* An uncounted piece is the shape and nothing else - white, with the softer
+   edge the pictures give their own blank pieces. */
+.lesson-piece--outline .lesson-piece__face {
+  fill: #fff;
+  stroke: #6f8794;
+}
+
+.lesson-piece__number {
+  fill: #173e53;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+  text-anchor: middle;
 }
