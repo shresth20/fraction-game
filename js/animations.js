@@ -24,7 +24,11 @@ window.GameAnim = (function buildAnimations() {
   const confettiLayer = document.querySelector("[data-confetti]");
   const burstLayer = document.querySelector("[data-mini-bursts]");
 
-  const CONFETTI_COLORS = ["#25aef2", "#ff5266", "#80d82b", "#f7c928", "#a95bea", "#ff8c3f"];
+  /* The park's own colours, not a generic carnival: melon pink and melon green,
+     leaf, the gold of the panel's sparkles, and the wood of the boards. A
+     celebration thrown in the colours of the place it happens in reads as part
+     of the game rather than as an effect played over it. */
+  const CONFETTI_COLORS = ["#ff5266", "#58ba49", "#6fc23c", "#ffd633", "#c8842f", "#35bcfa"];
   const BURST_COLORS = ["#25aef2", "#ff5266", "#80d82b", "#f7c928", "#a95bea"];
   // The card burst leans green and gold - it is a yes, and it is thrown from
   // the card that earned it - with the brighter carnival colours mixed in so
@@ -208,12 +212,14 @@ window.GameAnim = (function buildAnimations() {
 
     const fragment = document.createDocumentFragment();
 
-    for (let index = 0; index < 90; index += 1) {
+    // Half again as many pieces, and bigger ones, because this is the moment
+    // the whole level has been working towards - it should fill the screen.
+    for (let index = 0; index < 140; index += 1) {
       const piece = document.createElement("span");
       piece.className = "confetti__piece";
-      piece.style.left = `${5 + Math.random() * 90}%`;
-      piece.style.width = `${7 + Math.random() * 9}px`;
-      piece.style.height = `${10 + Math.random() * 15}px`;
+      piece.style.left = `${2 + Math.random() * 96}%`;
+      piece.style.width = `${10 + Math.random() * 13}px`;
+      piece.style.height = `${14 + Math.random() * 20}px`;
       piece.style.setProperty("--x", `${Math.round((Math.random() - 0.5) * 620)}px`);
       piece.style.setProperty("--r", `${Math.round(Math.random() * 1080 - 540)}deg`);
       piece.style.setProperty("--duration", `${1.8 + Math.random() * 1.7}s`);
@@ -221,6 +227,14 @@ window.GameAnim = (function buildAnimations() {
       piece.style.animationDelay = `${Math.random() * 0.38}s`;
       fragment.append(piece);
     }
+
+    // The moment the confetti is thrown, a ring of light goes out across the
+    // whole board with it. The confetti says "well done"; the ring is what
+    // makes the screen stop and say it, rather than a shower falling past an
+    // otherwise unchanged page.
+    const wave = document.createElement("span");
+    wave.className = "celebration-wave";
+    fragment.append(wave);
 
     confettiLayer.append(fragment);
     schedule(clearConfetti, 3900);

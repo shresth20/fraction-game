@@ -1,4 +1,4 @@
-/* ===========================================================================
+﻿/* ===========================================================================
    responsive.css - everything that changes with the shape of the screen.
 
    Loaded last, so a rule here wins over the same rule in style.css at equal
@@ -35,7 +35,7 @@
   }
 
   .screen--slice-quiz {
-    --card-size: min(74svh, 44vw);
+    --card-size: min(62svh, 40vw);
     --col-gap: clamp(18px, 3.4vw, 64px);
     /* Distance from the card's resting centre to the board's centre, so the
        intro can stage the melon mid-screen. Column 1 is 46% of (board - gap),
@@ -75,11 +75,11 @@
     width: min(100%, var(--card-size));
     height: auto;
     max-height: 100%;
-    aspect-ratio: 1 / 0.94;
+    /* BOARD.png is square. */
+    aspect-ratio: 1;
     transform: none;
-    animation: card-pop 0.78s cubic-bezier(0.2, 1.2, 0.4, 1) both;
-    /* `translate`/`scale` rather than `transform`: they compose with the
-       pop-in animation instead of being overridden by its forwards fill. */
+    /* The board itself reveals inside this box, leaving these layout
+       properties free to glide the whole card into its column. */
     translate: 0 0;
     scale: 1;
     transition:
@@ -102,17 +102,11 @@
     min-width: 0;
   }
 
-  .screen--slice-quiz .prompt-banner {
-    width: 100%;
-    min-height: clamp(46px, 11svh, 86px);
-    margin-bottom: clamp(12px, 3.2svh, 30px);
-  }
-
-  .screen--slice-quiz .prompt-title {
+  .prompt-title {
     font-size: clamp(18px, min(2.5vw, 5.2svh), 44px);
   }
 
-  .screen--slice-quiz .prompt-rays {
+  .prompt-rays {
     font-size: clamp(15px, 1.7vw, 30px);
   }
 
@@ -123,13 +117,9 @@
   }
 
   .screen--slice-quiz .answer {
-    min-height: clamp(58px, 15svh, 140px);
+    max-width: clamp(104px, 12vw, 168px);
   }
 
-  .screen--slice-quiz .fraction {
-    width: clamp(40px, min(4vw, 8svh), 84px);
-    font-size: clamp(24px, min(3.2vw, 6.4svh), 60px);
-  }
 
   .screen--slice-quiz .feedback {
     min-height: clamp(20px, 3.4svh, 32px);
@@ -155,7 +145,9 @@
     align-self: center;
     min-width: 0;
     margin-top: 0;
-    padding-right: clamp(132px, 13vw, 174px);
+    /* Clears the fraction card standing at the right edge - its width plus the
+       offset it stands at, so the card never lands on the counting trays. */
+    padding-right: clamp(140px, 14vw, 192px);
   }
 
   .screen--slice-quiz .lesson-fraction-card {
@@ -197,7 +189,7 @@
   }
 
   .screen--slice-quiz .answer {
-    min-height: clamp(96px, 22svh, 170px);
+    max-width: clamp(112px, 11vw, 186px);
   }
 }
 
@@ -206,32 +198,17 @@
    ======================================================================== */
 
 @media (min-aspect-ratio: 1 / 1) and (max-height: 480px) {
-  .screen--slice-quiz .picture-card,
-  .screen--slice-quiz.is-ready .picture-card {
-    border-width: 4px;
-    border-radius: 20px;
-    box-shadow: 8px 9px 0 var(--shadow);
-  }
-
-  /* Restated state: the rule above declares box-shadow at the same
-     specificity as the explaining lift in style.css, and this file loads
-     later - so without this the card would lose its lift here alone. */
-  .screen--slice-quiz.is-transitioning .picture-card,
-  .screen--slice-quiz.is-explaining .picture-card {
+  /* The panel keeps its treatment here, only thinner: the pale inner edge and
+     the shading are what make it read as one component, so they are restated
+     rather than replaced by a flat drop. */
+  .prompt-banner {
+    border-width: 3px;
+    border-radius: 16px;
     box-shadow:
-      clamp(12px, 1.8vw, 22px) clamp(16px, 2.2vw, 28px) 0 var(--shadow),
-      0 24px 50px rgba(32, 126, 173, 0.2);
-  }
-
-  .screen--slice-quiz .prompt-banner {
-    border-width: 3px;
-    border-radius: 16px;
-    box-shadow: 6px 7px 0 rgba(76, 157, 205, 0.22);
-  }
-
-  .screen--slice-quiz .answer {
-    border-width: 3px;
-    border-radius: 16px;
+      inset 0 0 0 2px var(--panel-edge-inner),
+      inset 0 2px 4px rgba(255, 255, 255, 0.26),
+      inset 0 -3px 0 rgba(4, 42, 92, 0.32),
+      0 5px 9px rgba(9, 46, 92, 0.28);
   }
 
   .screen--slice-quiz .spark {
@@ -245,16 +222,15 @@
 
 @media (max-width: 820px) {
   .screen--slice-quiz {
-    --card-h: clamp(190px, 30svh, 300px);
-    --card-h-intro: clamp(230px, 38svh, 360px);
+    --card-h: clamp(210px, 32svh, 320px);
+    --card-h-intro: clamp(235px, 37svh, 360px);
   }
 
-  .screen--slice-quiz .prompt-banner {
-    width: 100%;
-  }
-
-  .screen--slice-quiz .prompt-rays {
-    display: none;
+  /* The sparkles stay on: they are part of what the panel is, and at this size
+     they cost a few pixels each. The gap closing is what keeps the sentence on
+     one line instead. */
+  .prompt-banner {
+    gap: 10px;
   }
 
   .screen--slice-quiz .answers {
@@ -302,12 +278,12 @@
 
 @media (max-width: 430px) {
   .screen--slice-quiz {
-    --card-h: clamp(172px, 28svh, 274px);
-    --card-h-intro: clamp(210px, 34svh, 320px);
+    --card-h: clamp(190px, 29svh, 270px);
+    --card-h-intro: clamp(215px, 34svh, 310px);
   }
 
   .screen--slice-quiz .answer {
-    min-height: clamp(80px, 14svh, 130px);
+    max-width: min(150px, 30vw);
   }
 }
 
@@ -317,7 +293,7 @@
 
 @media (min-width: 1050px) and (max-height: 760px) {
   .screen--picture-quiz .object-grid {
-    --card-size: clamp(140px, 28.2svh, 232px);
+    --card-size: clamp(178px, 36svh, 336px);
   }
 
   .screen--picture-quiz .feedback-panel {
@@ -332,13 +308,8 @@
     padding-block: 9px;
   }
 
-  .screen--picture-quiz .prompt-banner {
-    min-height: 54px;
-    padding-block: 7px;
-  }
-
   .screen--picture-quiz .object-grid {
-    --card-size: clamp(122px, 30.4svh, 212px);
+    --card-size: clamp(160px, 38svh, 300px);
     gap: 22px 26px;
   }
 
@@ -355,6 +326,14 @@
 /* ===================================== 7. picture quiz - one column ====== */
 
 @media (max-width: 700px) {
+  /* The Level 1 panel keeps one mobile type size everywhere. Longer prompts
+     wrap inside the fixed panel instead of changing its outer dimensions. */
+  .prompt-title {
+    min-width: 0;
+    font-size: clamp(16px, 4vw, 20px);
+    overflow-wrap: anywhere;
+  }
+
   /* Four stacked pictures are taller than the viewport, so the page starts at
      the top and scrolls rather than being centred and clipped. */
   .game-shell[data-screen="picture-quiz"] {
@@ -363,31 +342,40 @@
   }
 
   .screen--picture-quiz .prompt-title {
-    flex-wrap: wrap;
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
   }
 
-  .screen--picture-quiz .prompt-rays {
-    display: none;
+  .screen--picture-quiz .prompt-sentence {
+    min-width: 0;
+  }
+
+  .screen--picture-quiz .target-fraction {
+    font-size: 0.82em;
+  }
+
+  /* After narration the blue panel becomes the hanging target; return its
+     title to a centered flex box so the fraction remains centered in the
+     circular paper rather than occupying the grid's right column. */
+  .screen--picture-quiz .prompt-banner.is-spoken .prompt-title {
+    display: flex;
+    width: auto;
+    justify-content: center;
   }
 
   .screen--picture-quiz .object-grid {
-    --card-size: min(282px, 71vw);
+    --card-size: min(360px, 86vw);
     grid-template-columns: var(--card-size);
     gap: 28px;
   }
 }
 
 @media (max-width: 430px) {
-  .screen--picture-quiz .prompt-banner {
-    padding: 10px 14px;
-  }
-
-  .screen--picture-quiz .prompt-title {
-    font-size: 22px;
-  }
-
   .screen--picture-quiz .object-grid {
-    --card-size: min(230px, 75vw);
+    --card-size: min(300px, 88vw);
   }
 }
 
@@ -417,11 +405,6 @@
     padding-block: 9px;
   }
 
-  .screen--pair-quiz .prompt-banner {
-    min-height: 52px;
-    padding-block: 7px;
-  }
-
   /* Over section 2's 30.4svh card. The vw term earns its place here: the
      range takes in square viewports, where cards this tall would otherwise be
      wider than the room there is for two of them. */
@@ -445,10 +428,6 @@
     flex-wrap: wrap;
   }
 
-  .screen--pair-quiz .prompt-rays {
-    display: none;
-  }
-
   .screen--pair-quiz .pair-grid {
     --card-size: min(220px, 42vw);
     gap: 22px 18px;
@@ -460,14 +439,6 @@
 }
 
 @media (max-width: 430px) {
-  .screen--pair-quiz .prompt-banner {
-    padding: 10px 14px;
-  }
-
-  .screen--pair-quiz .prompt-title {
-    font-size: 21px;
-  }
-
   .screen--pair-quiz .pair-grid {
     --card-size: min(176px, 43vw);
     gap: 18px 14px;
@@ -505,37 +476,29 @@
     padding-inline: 12px;
   }
 
-  .screen--tank-flow .prompt-banner {
-    min-height: 52px;
-    gap: 10px;
-    padding-inline: 12px;
-  }
-
-  .screen--tank-flow .prompt-title {
-    font-size: clamp(17px, 4.9vw, 23px);
-  }
-
-  .screen--tank-flow .prompt-rays {
-    font-size: 18px;
+  .screen--tank-flow {
+    min-width: 0;
+    max-width: 100%;
   }
 
   /* One column, so a tank has the width to itself and can be read at arm's
      length rather than sized down to sit beside its answer. */
   .screen--tank-flow .tank-station {
-    width: clamp(150px, 48vw, 200px);
+    width: clamp(145px, 44vw, 180px);
   }
 
   /* Step 1: the tank above, its answer below. */
   .screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-station--a {
     --tank-scale: 1;
     left: 50%;
-    top: 31%;
+    top: 48%;
   }
 
   .screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-entry-wrap--a {
     width: calc(100% - 24px);
     left: 50%;
     top: 76%;
+    transform: translate(-50%, -50%) scale(1);
   }
 
   /* Step 2: the solved first tank takes the left, the live second tank the
@@ -556,6 +519,7 @@
     width: calc(100% - 24px);
     left: 50%;
     top: 76%;
+    transform: translate(-50%, -50%) scale(1);
   }
 
   .screen--tank-flow .tank-entry__row {
@@ -573,20 +537,11 @@
 
   /* One column, so the pad has the room to be pressed with a thumb.
      Sized against the tank above it rather than the viewport: what is left
-     under a full-size tank is what the pad gets. */
+     under a full-size tank is what the pad gets. Width is the only thing set -
+     the frame's ratio gives the height and the keys are shares of its wells,
+     so one number resizes the whole pad. */
   .screen--tank-flow .tank-keypad {
     width: 196px;
-    gap: 8px;
-    padding: 10px;
-  }
-
-  .screen--tank-flow .tank-key {
-    height: 48px;
-    font-size: 29px;
-  }
-
-  .screen--tank-flow .tank-key--erase {
-    font-size: 24px;
   }
 
   /* Step 3 keeps the two sources level with one another, shrinks only their
@@ -610,20 +565,7 @@
     top: 78%;
   }
 
-  .screen--tank-flow .tank-answer-chip,
-  .screen--tank-flow .tank-collector-reading {
-    min-width: 58px;
-    min-height: 66px;
-    left: 76%;
-    padding: 4px 7px;
-    border-width: 3px;
-    border-radius: 15px;
-  }
 
-  .screen--tank-flow .tank-chip-fraction {
-    min-width: 30px;
-    font-size: 21px;
-  }
 
   /* The pipe canvas is a deep band here, so the middle of the horizontal run
      sits lower down the board - see the two pipe-network rules below, whose
@@ -687,10 +629,6 @@
     width: calc(100% - 18px) !important;
   }
 
-  .screen--tank-flow .tank-answer-chip,
-  .screen--tank-flow .tank-collector-reading {
-    left: 72%;
-  }
 }
 
 /* Very short portrait phones keep the full-size boxes and let the board
@@ -714,15 +652,6 @@
     padding-block: 8px;
   }
 
-  .screen--tank-flow .prompt-banner {
-    min-height: 46px;
-    padding-block: 5px;
-  }
-
-  .screen--tank-flow .prompt-title {
-    font-size: clamp(18px, 4.4svh, 27px);
-  }
-
   .screen--tank-flow .tank-station {
     width: clamp(134px, min(19.5vw, 33svh), 198px);
   }
@@ -735,19 +664,11 @@
     height: 42px;
   }
 
-  /* Height is what is running out here, so the pad loses row height rather
-     than the two boxes losing theirs. */
+  /* Height is what is running out here, so the whole pad comes down a size
+     rather than the two boxes losing theirs. */
   .screen--tank-flow .tank-keypad {
     width: clamp(152px, 17vw, 184px);
-    gap: 6px;
-    padding: 9px;
   }
-
-  .screen--tank-flow .tank-key {
-    height: clamp(33px, 4.9svh, 44px);
-    font-size: clamp(20px, 3.4svh, 27px);
-  }
-
 }
 
 /* =================================== 10. chrome bands - short screens ====

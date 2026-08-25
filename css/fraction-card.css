@@ -1,0 +1,346 @@
+﻿/* ===========================================================================
+   fraction-card.css - the fraction card, on its own.
+
+   A tall rounded card built out of four layers, outermost first:
+
+     wood frame  -  dark rim  -  golden lip  -  cream paper
+
+   Only two of those are elements. The dark rim and the golden lip are two
+   rings of the same box-shadow on the face, which is why the markup is three
+   nodes deep rather than five: a ring drawn by box-shadow costs nothing, sits
+   exactly concentric with the corner radius it grows from, and cannot fall out
+   of step with its neighbours the way four nested divs can.
+
+   EVERYTHING SCALES FROM ONE NUMBER. The card declares `container-type:
+   inline-size`, so every size inside it is written in `cqw` - hundredths of the
+   card's own width. Give the card any width and the frame, the rings, the
+   numerals and the sparkles all follow. There is no second place to edit.
+
+   To change the colours, edit the tokens in the `.fraction-card__frame` block.
+   To change the proportions, edit `aspect-ratio` and the four `--fc-*` sizes.
+   ======================================================================== */
+
+/* The card itself is only a box of the right shape. It draws nothing, because
+   it is the thing every `cqw` below is measured against - and an element cannot
+   query its own container, so anything painted here would have to be sized some
+   other way. The frame inside it does the drawing. */
+.fraction-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  /* The reference card's proportion: a little taller than it is wide. */
+  aspect-ratio: 0.7;
+  container-type: inline-size;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  /* A button, so these are removed rather than inherited. */
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  transform: translateY(0);
+  transition:
+    transform 0.16s ease,
+    filter 0.2s ease;
+}
+
+.fraction-card__frame {
+  /* ------------------------------------------------------------- colours --
+     The whole palette of the card. Change these and nothing else. */
+  /* The frame, sampled straight off the hanging board the melon is shown on
+     (assets/images/drop-borad.png), so a card and the board it is answering
+     are plainly the same wood. Read across that art from the outside in:
+
+       #6D2200  the dark outer edge
+       #D2610E  the wood itself, lit to #F68D19 along the top
+       #792601  the dark rim inside the frame
+       #FBD991  the golden lip
+       #FCF0CE  the paper
+
+     The card is built from the same five, in the same order. */
+  --card-frame: #7a2601;
+  --card-frame-light: #7a2601;
+  --card-frame-dark: #7a2601;
+  /* The shading mixed into the frame's own edges, so a recolour above carries
+     through to the light and shade rather than leaving old rims behind. */
+  --card-frame-shade: 109, 34, 0;
+
+  /* The golden lip, nearest the paper. */
+  --card-ring: #fbd991;
+  --card-ring-light: #fde8ba;
+  --card-ring-dark: #e0b153;
+
+  /* The dark rim between that lip and the wood. */
+  --card-rim: #792601;
+  --card-cream: #fcf0ce;
+  --card-cream-light: #fff8e4;
+
+  --fraction-color: #8b4306;
+  /* Gold, to match the ring - lime would be a third hue on a card that only
+     needs two, and it is the colour of the grass the card is standing on. */
+  --sparkle-color: #ffd24a;
+
+  /* ----------------------------------------------------------- the frame --
+     Thicknesses, as hundredths of the card's own width.
+
+     The padding is the whole depth from the card's edge to the cream face, and
+     the golden lip and the dark rim are rings grown outward off that face into
+     it. So what is left over is what stays wood - and the padding has to be
+     comfortably MORE than the two rings together, or the rings reach the edge
+     and the wood frame disappears entirely.
+
+         wood = --fc-frame - (--fc-lip + --fc-rim) */
+  --fc-frame: 13cqw;
+  --fc-rim: 2.6cqw;
+  --fc-lip: 4.4cqw;
+  --fc-radius: 19cqw;
+
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: var(--fc-frame);
+  border: 0;
+  border-radius: var(--fc-radius);
+  /* Cartoon plastic, not metal: one soft vertical gradient, lighter at the top,
+     and no specular band. */
+  background: linear-gradient(
+    180deg,
+    var(--card-frame-light) 0%,
+    var(--card-frame) 46%,
+    var(--card-frame-dark) 100%
+  );
+  box-shadow:
+    /* light caught along the top and left inside the frame */
+    inset 0 1.4cqw 0 rgba(255, 255, 255, 0.5),
+    inset 1cqw 0 0 rgba(255, 255, 255, 0.22),
+    /* the frame's own thickness, darkening to the lower right */
+    inset 0 -2cqw 0 rgba(var(--card-frame-shade), 0.32),
+    inset -1cqw 0 0 rgba(var(--card-frame-shade), 0.16),
+    /* and the card standing off the page */
+    0 2.4cqw 0 var(--card-frame-dark),
+    0 4.5cqw 5cqw rgba(var(--card-frame-shade), 0.28);
+  color: var(--fraction-color);
+  font-family: var(--fc-font, "Nunito", "Baloo 2", "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif);
+  transition: box-shadow 0.16s ease;
+}
+
+/* ------------------------------------------------------------- the face --
+   The cream paper, and the two rings around it. The first ring is the golden
+   lip; the second is the dark rim that separates it from the wood frame - both
+   grown outward off the face rather than inward off the frame, because a ring
+   grown off the face keeps the face's corner radius and so stays concentric
+   with it.
+   ---------------------------------------------------------------------- */
+.fraction-card__face {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  border-radius: calc(var(--fc-radius) - var(--fc-frame));
+  background: radial-gradient(
+    120% 90% at 50% 22%,
+    var(--card-cream-light) 0%,
+    var(--card-cream) 72%
+  );
+  /* The board's own two lines, in the board's own order: the golden lip against
+     the paper, then the dark rim that separates it from the wood. */
+  box-shadow:
+    0 0 0 var(--fc-lip) var(--card-ring),
+    0 0 0 calc(var(--fc-lip) + var(--fc-rim)) var(--card-rim);
+}
+
+/* The golden lip given a little depth of its own - lit along its top edge and
+   shaded at the foot, the same way the wood frame is. Drawn as an inset ring
+   on the face so it lies exactly over the box-shadow ring beneath it. */
+.fraction-card__face::before {
+  position: absolute;
+  z-index: 1;
+  inset: calc(var(--fc-lip) * -1);
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1cqw 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1.2cqw 0 rgba(150, 96, 20, 0.26);
+  content: "";
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------- the fraction --
+   A numerator, a bar and a denominator in one centred column. The bar is a real
+   element rather than a border, so it can be given its own width and radius and
+   so it cannot inherit the type's metrics.
+
+   The column is centred and the numerals are centred in it, which is what keeps
+   3/4 and 7/10 and 12/15 all sitting on the same axis: the widest of the three
+   sets the column's width and the other two centre inside it.
+   ---------------------------------------------------------------------- */
+.fraction-card .fraction {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 2.4cqw;
+  line-height: 0.92;
+  /* Numerals only, so a font's lining figures cannot make one digit taller. */
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+}
+
+.fraction-card .numerator,
+.fraction-card .denominator {
+  font-size: 34cqw;
+  /* Barely there: enough to lift the numeral off the cream, not a drop shadow.
+     A strong one would read as a second, blurred number underneath. */
+  text-shadow: 0 0.7cqw 0 rgba(139, 67, 6, 0.16);
+}
+
+.fraction-card .fraction-bar {
+  width: 44cqw;
+  height: 6.4cqw;
+  border-radius: 99px;
+  background: var(--fraction-color);
+  box-shadow: 0 0.7cqw 0 rgba(139, 67, 6, 0.16);
+}
+
+/* ---------------------------------------------------------- the sparkles --
+   A few four-pointed stars and a few dots, near the corners and nowhere near
+   the fraction. They are decoration and are marked as such, so nothing reads
+   them out. Positioned as percentages of the face, so they hold their corners
+   at any size.
+   ---------------------------------------------------------------------- */
+.fraction-card .sparkles {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fraction-card .sparkles i {
+  position: absolute;
+  display: block;
+  background: var(--sparkle-color);
+  opacity: 0.55;
+}
+
+/* The four-pointed star: a diamond with its sides drawn in, which is what gives
+   a sparkle its pinched waist rather than a plain rhombus. */
+.fraction-card .sparkles i.star {
+  width: 9cqw;
+  height: 9cqw;
+  clip-path: polygon(
+    50% 0%, 61% 39%, 100% 50%, 61% 61%,
+    50% 100%, 39% 61%, 0% 50%, 39% 39%
+  );
+}
+
+.fraction-card .sparkles i.dot {
+  width: 3.2cqw;
+  height: 3.2cqw;
+  border-radius: 50%;
+  opacity: 0.42;
+}
+
+/* Corners, so the middle is left to the fraction. */
+.fraction-card .sparkles i:nth-child(1) { top: 8%; left: 10%; }
+.fraction-card .sparkles i:nth-child(2) { top: 5%; right: 12%; width: 6cqw; height: 6cqw; }
+.fraction-card .sparkles i:nth-child(3) { bottom: 9%; left: 13%; width: 6.5cqw; height: 6.5cqw; }
+.fraction-card .sparkles i:nth-child(4) { bottom: 7%; right: 10%; }
+.fraction-card .sparkles i:nth-child(5) { top: 17%; right: 24%; }
+.fraction-card .sparkles i:nth-child(6) { bottom: 20%; left: 26%; }
+.fraction-card .sparkles i:nth-child(7) { top: 24%; left: 20%; }
+
+/* ------------------------------------------------------------- the states --
+   Short and game-like. Every one of them moves the card or lights it; none of
+   them changes its colour, because the colour is what the card is.
+   ---------------------------------------------------------------------- */
+
+/* The card moves; the frame is what carries the shadow, because the frame is
+   what draws it. Splitting them is what lets the movement stay on the element
+   whose size the shadow is measured against. */
+.fraction-card:hover:not(:disabled) {
+  transform: translateY(-4px);
+}
+
+.fraction-card:hover:not(:disabled) .fraction-card__frame {
+  box-shadow:
+    inset 0 1.4cqw 0 rgba(255, 255, 255, 0.55),
+    inset 1cqw 0 0 rgba(255, 255, 255, 0.24),
+    inset 0 -2cqw 0 rgba(var(--card-frame-shade), 0.32),
+    inset -1cqw 0 0 rgba(var(--card-frame-shade), 0.16),
+    0 3.4cqw 0 var(--card-frame-dark),
+    0 6cqw 6.5cqw rgba(var(--card-frame-shade), 0.32);
+}
+
+.fraction-card:active:not(:disabled) {
+  transform: translateY(2px) scale(0.98);
+}
+
+.fraction-card:active:not(:disabled) .fraction-card__frame {
+  box-shadow:
+    inset 0 1cqw 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1.4cqw 0 rgba(var(--card-frame-shade), 0.3),
+    0 1cqw 0 var(--card-frame-dark),
+    0 2cqw 2.6cqw rgba(var(--card-frame-shade), 0.26);
+}
+
+/* Focus is a ring outside the frame, so it never sits on the artwork. In px,
+   not cqw: this is on the card, which cannot measure itself. */
+.fraction-card:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 4px;
+  border-radius: 17%;
+}
+
+.fraction-card.is-selected {
+  transform: translateY(-4px);
+  filter: drop-shadow(0 0 14px rgba(253, 200, 106, 0.95));
+}
+
+.fraction-card.is-correct {
+  animation: fraction-card-correct 0.62s ease;
+}
+
+.fraction-card.is-wrong {
+  animation: fraction-card-wrong 0.42s ease;
+}
+
+.fraction-card:disabled {
+  cursor: default;
+}
+
+@keyframes fraction-card-correct {
+  0%, 100% { transform: translateY(0) scale(1); filter: none; }
+  35% {
+    transform: translateY(-6px) scale(1.04);
+    filter: drop-shadow(0 0 15px rgba(140, 226, 60, 1));
+  }
+  70% { transform: translateY(1px) scale(0.99); }
+}
+
+@keyframes fraction-card-wrong {
+  0%, 100% { transform: translateX(0); filter: none; }
+  20% { transform: translateX(-3.5%); filter: drop-shadow(0 0 11px rgba(255, 108, 92, 0.9)); }
+  45% { transform: translateX(3%); filter: drop-shadow(0 0 11px rgba(255, 108, 92, 0.9)); }
+  70% { transform: translateX(-1.8%); }
+  88% { transform: translateX(1.2%); }
+}
+
+/* A child who has asked for less motion still gets every state - they simply
+   arrive rather than travel. */
+@media (prefers-reduced-motion: reduce) {
+  .fraction-card,
+  .fraction-card:hover:not(:disabled),
+  .fraction-card:active:not(:disabled) {
+    transform: none;
+  }
+
+  .fraction-card.is-correct,
+  .fraction-card.is-wrong {
+    animation: none;
+  }
+
+  .fraction-card.is-correct { filter: drop-shadow(0 0 11px rgba(140, 226, 60, 1)); }
+  .fraction-card.is-wrong { filter: drop-shadow(0 0 11px rgba(255, 108, 92, 0.9)); }
+}

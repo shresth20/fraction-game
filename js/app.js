@@ -1,4 +1,4 @@
-/* ===========================================================================
+﻿/* ===========================================================================
    app.js - the game orchestrator.
 
    Three jobs, and nothing else:
@@ -44,23 +44,136 @@
      its exit to a voice, so it shows and releases immediately.
      ====================================================================== */
 
+  /* ================================================ the sentence, spoken ====
+     The instruction arrives a word at a time, in step with the voice reading
+     it. Which word is showing is taken from the clip's own `currentTime` on
+     every frame rather than from a stagger of CSS delays: a delay guesses, and
+     a guess drifts the moment the clip starts late, stalls, or is cut short by
+     an early answer. Reading the clip means the words can only ever be where
+     the voice is.
+
+     The words are cut here rather than in the markup because section 2's
+     sentence has a fraction set into it - splitting the string would take that
+     apart. Only text is split; an element child is wrapped whole and takes its
+     turn as one word.
+     ====================================================================== */
+
+  function createPromptWords(banner) {
+    const title = banner ? banner.querySelector(".prompt-title") : null;
+    let words = [];
+
+    function split() {
+      if (!title) return;
+      // A reset that did not rewrite the sentence keeps the spans it already
+      // has - only a genuinely new sentence is cut up again.
+      if (title.dataset.wordsFor === title.textContent) {
+        words = [...title.querySelectorAll(".prompt-word")];
+        return;
+      }
+
+      const sentence = title.textContent;
+
+      /* Walks a node's children, cutting text into words and leaving elements
+         alone - except that an element which is only a wrapper around text is
+         walked into rather than swallowed whole. Section 2's sentence is inside
+         a `.prompt-sentence` span, so without that it would come out as a
+         single "word" and the whole line would appear at once.
+
+         The fraction set into that sentence is the one element that must stay
+         in one piece: it is a numerator over a rule over a denominator, and
+         taking it apart would take the fraction apart. */
+      function cut(parent) {
+        const pieces = [];
+
+        [...parent.childNodes].forEach((node) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            // Keeping the separators means the spacing of the sentence survives
+            // being taken apart and put back together.
+            node.textContent.split(/(\s+)/).forEach((chunk) => {
+              if (!chunk) return;
+              if (!chunk.trim()) {
+                pieces.push(document.createTextNode(chunk));
+                return;
+              }
+              const word = document.createElement("span");
+              word.className = "prompt-word";
+              word.textContent = chunk;
+              pieces.push(word);
+            });
+            return;
+          }
+
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+          if (node.classList.contains("target-fraction")) {
+            const held = document.createElement("span");
+            held.className = "prompt-word";
+            held.append(node);
+            pieces.push(held);
+            return;
+          }
+
+          cut(node);
+          pieces.push(node);
+        });
+
+        parent.replaceChildren(...pieces);
+      }
+
+      cut(title);
+      title.dataset.wordsFor = sentence;
+      words = [...title.querySelectorAll(".prompt-word")];
+    }
+
+    function showTo(ratio) {
+      const shown = Math.round(Math.min(1, Math.max(0, ratio)) * words.length);
+      words.forEach((word, index) => {
+        word.classList.toggle("is-shown", index < shown);
+      });
+    }
+
+    function showAll() {
+      words.forEach((word) => word.classList.add("is-shown"));
+    }
+
+    function hideAll() {
+      words.forEach((word) => word.classList.remove("is-shown"));
+    }
+
+    return { split, showTo, showAll, hideAll };
+  }
+
   function createNarration({ banner, panel, onReleased }) {
     const clip = audio.prompt;
+    const promptWords = createPromptWords(banner);
     let token = 0;
     let frame = 0;
+    let wordsFallback = 0;
     let released = false;
 
-    function setSpeechProgress(value) {
-      banner.style.setProperty("--speech", value.toFixed(4));
+    // Cut the sentence up now rather than waiting for the voice: the panel is
+    // hidden until it is spoken anyway, and a sentence that has not been split
+    // yet is a sentence with no words to reveal.
+    promptWords.split();
+
+    /* The words follow the clip - so if no clip ever plays, nothing would ever
+       reveal them and the instruction would sit there blank. This is the floor
+       under that: whatever happens to the audio, the sentence is readable. */
+    function armWordsFallback() {
+      window.clearTimeout(wordsFallback);
+      wordsFallback = window.setTimeout(() => {
+        if (!frame) promptWords.showAll();
+      }, 1200);
     }
 
-    function track() {
+    /* Follows the clip frame by frame while it plays. */
+    function trackWords() {
       const { currentTime, duration } = clip;
-      if (duration > 0) setSpeechProgress(Math.min(1, currentTime / duration));
-      frame = window.requestAnimationFrame(track);
+      if (duration > 0) promptWords.showTo(currentTime / duration);
+      frame = window.requestAnimationFrame(trackWords);
     }
 
-    function stopTracking() {
+    function stopTrackingWords() {
       if (frame) window.cancelAnimationFrame(frame);
       frame = 0;
     }
@@ -80,6 +193,12 @@
     function hide() {
       if (banner.classList.contains("is-spoken")) return;
 
+      // Whatever the voice got through, the sentence is whole by the time it
+      // is folded away - an answer given early must never leave half of it.
+      stopTrackingWords();
+      window.clearTimeout(wordsFallback);
+      promptWords.showAll();
+
       // The banner leaving is the cue for the options to come forward, so the
       // grow and the fold run together as one movement rather than one after
       // the other.
@@ -97,9 +216,11 @@
     function reset() {
       token += 1;
       released = false;
-      stopTracking();
+      stopTrackingWords();
+      window.clearTimeout(wordsFallback);
       audio.stopPrompt();
-      setSpeechProgress(0);
+      promptWords.split();
+      promptWords.hideAll();
       banner.classList.remove("is-speaking", "is-collapsing", "is-spoken");
       banner.style.removeProperty("--banner-h");
     }
@@ -107,7 +228,6 @@
     // Cuts the prompt short when the child answers before the voice finishes.
     function finish() {
       token += 1;
-      stopTracking();
       if (clip) clip.pause();
       hide();
     }
@@ -132,12 +252,16 @@
       // options still have to be answerable.
       if (!clip || !clip.getAttribute("src")) {
         show();
+        // Nothing to keep step with, so the sentence arrives whole.
+        promptWords.showAll();
         release();
         return;
       }
 
       // If playback never starts - autoplay refused, file missing - the
       // question still has to appear; it just cannot time its exit to a voice.
+      armWordsFallback();
+
       const safetyReveal = window.setTimeout(() => {
         if (round === token) show();
       }, 900);
@@ -148,7 +272,7 @@
           if (round !== token) return;
           window.clearTimeout(safetyReveal);
           show();
-          track();
+          trackWords();
 
           // "ended" is what normally releases the options. If it never
           // arrives - a clip with no duration, playback stalling out - this
@@ -170,6 +294,7 @@
           if (round !== token) return;
           window.clearTimeout(safetyReveal);
           show();
+          promptWords.showAll();
           release();
         },
         { once: true },
@@ -179,8 +304,6 @@
         "ended",
         () => {
           if (round !== token) return;
-          stopTracking();
-          setSpeechProgress(1);
           hide();
         },
         { once: true },
@@ -192,6 +315,7 @@
           if (round !== token) return;
           window.clearTimeout(safetyReveal);
           show();
+          promptWords.showAll();
           speakOnFirstInput(round);
         });
       }
@@ -227,10 +351,56 @@
      pieces, which is the actual lesson.
      ====================================================================== */
 
+  /* ============================================== the panel's verdict ======
+     What came of an answer is said in the instruction panel, in place of the
+     question it was answering - not in a line of text somewhere under the
+     board. The panel is already where the child looks to find out what to do,
+     so it is where they should be told how it went, and a whole panel changing
+     colour and wording says it far louder than a sentence appearing elsewhere.
+
+     Sections 1, 3 and 4 fold their panel away once the question has been read,
+     so showing a verdict has to unfold it again. What was there before is put
+     back by `clear()`, which the next level calls through the narration reset.
+     ====================================================================== */
+
+  function createPanelVerdict(banner) {
+    const title = banner ? banner.querySelector(".prompt-title") : null;
+    let saved = null;
+
+    function show(type, message) {
+      if (!title) return;
+      if (saved === null) saved = title.innerHTML;
+
+      // Whatever state the panel was left in, a verdict is worth seeing.
+      banner.classList.remove("is-collapsing", "is-spoken");
+      banner.classList.add("is-speaking", "is-verdict");
+      banner.classList.toggle("is-verdict-right", type === "success");
+      banner.classList.toggle("is-verdict-wrong", type !== "success");
+      title.textContent = message;
+    }
+
+    function clear() {
+      if (!title) return;
+      banner.classList.remove("is-verdict", "is-verdict-right", "is-verdict-wrong");
+      if (saved !== null) {
+        title.innerHTML = saved;
+        saved = null;
+      }
+    }
+
+    return { show, clear };
+  }
+
+  /* BOARD.png grows into the picnic scene, followed by the watermelon. Once
+     both have landed, the board can glide into its column and hand attention
+     to the instruction panel and answer cards. */
+  const BOARD_REVEALED_MS = 900;
+
   function createSliceQuiz(host, initialPage, api) {
     let page = initialPage;
     let layout = pages.melonLayout(page);
 
+    const dropBoard = host.querySelector(".drop-board");
     const watermelon = host.querySelector(".watermelon");
     const melonBody = host.querySelector("[data-melon-body]");
     const melonTitle = host.querySelector("[data-melon-title]");
@@ -267,6 +437,8 @@
     let levelAnswered = false;
     let lessonRunId = 0;
     let flightDuration = 820;
+
+    const panelVerdict = createPanelVerdict(promptBanner);
 
     const narration = createNarration({
       banner: promptBanner,
@@ -458,7 +630,10 @@
       watermelon.classList.remove("is-cleared");
       anim.clearFlyingSlices();
       feedback.textContent = "";
-      feedback.className = "feedback";
+      // Puts the question back in the panel in place of the verdict. It runs
+      // before narration.reset() - see update() below - so the sentence that
+      // gets cut into words is the question and not the verdict.
+      panelVerdict.clear();
       anim.clearConfetti();
     }
 
@@ -472,8 +647,11 @@
       });
 
       selectedButton.classList.add("is-correct");
-      feedback.textContent = `Amazing! ${colored} out of ${pieces} slices are colored.`;
-      feedback.className = "feedback is-success";
+      const wonMessage = `Amazing! ${colored} out of ${pieces} slices are colored.`;
+      // The panel says it. The paragraph under the board only announces it, for
+      // a screen reader that is not looking at the panel.
+      panelVerdict.show("success", wonMessage);
+      feedback.textContent = wonMessage;
       host.classList.add("is-celebrating");
       audio.correct();
       anim.confetti();
@@ -495,8 +673,9 @@
       });
 
       selectedButton.classList.add("is-wrong");
-      feedback.textContent = "Not quite - let's count the pieces together.";
-      feedback.className = "feedback is-error";
+      const missMessage = "Not quite - let's count the pieces together.";
+      panelVerdict.show("error", missMessage);
+      feedback.textContent = missMessage;
       audio.wrong();
 
       // Hold on the red answer before anything moves. The shake runs 0.46s and
@@ -563,10 +742,21 @@
     const instance = {
       /* Reveals the board. Called once the screen is on stage - after the
          start screen for the first level, after the page transition later. */
+      /* The level is built behind the start screen, so the board's bloom is
+         replayed only when the child actually enters. It appears in the centre,
+         the watermelon grows onto it, and then `is-ready` glides the complete
+         board into its column while the instruction and answers arrive. */
       enter() {
+        // Kept as the existing state hook, but it now triggers a soft reveal;
+        // there is no fall, hanging cord or swing.
+        host.classList.add("is-dropping");
+        anim.replayAnimation(dropBoard);
         anim.replayAnimation(watermelon);
-        host.classList.add("is-ready");
-        narration.startWhenVisible();
+
+        anim.schedule(() => {
+          host.classList.add("is-ready");
+          narration.startWhenVisible();
+        }, reducedMotion ? 0 : BOARD_REVEALED_MS);
       },
 
       /* A new level of the same section: the board stays, its contents change.
@@ -575,18 +765,19 @@
         page = nextPage;
         clearAnswerState();
         narration.reset();
-        host.classList.remove("is-ready");
+        // The wooden board stays planted. Only the old watermelon softens away;
+        // the rebuilt fruit then blooms back in, followed by the new answers.
+        host.classList.add("is-refreshing");
 
         anim.schedule(() => {
           rebuild();
+          host.classList.remove("is-refreshing");
           anim.replayAnimation(watermelon);
-          // Dropping the exit state in the same frame `is-ready` goes on hands
-          // opacity straight to the deal-in animation, so there is no flash of
-          // a fully visible row between the two.
+          // Removing the exit state hands opacity straight to the incoming
+          // cards' deal animation, so there is no fully-visible flash.
           host.classList.remove("is-answers-leaving");
-          host.classList.add("is-ready");
           narration.startWhenVisible();
-        }, reducedMotion ? 20 : 650);
+        }, reducedMotion ? 20 : 340);
       },
 
       destroy() {
@@ -673,6 +864,8 @@
       });
     }
 
+    const panelVerdict = createPanelVerdict(promptBanner);
+
     const narration = createNarration({
       banner: promptBanner,
       panel: objectGrid,
@@ -696,6 +889,11 @@
     function setFeedback(type, message) {
       window.clearTimeout(feedbackTimer);
       if (!SHOW_FEEDBACK) return;
+
+      // The instruction panel carries the verdict, as it does on every page.
+      // The panel under the board keeps only its icon, which says the same
+      // thing beside the board the answer was given on.
+      panelVerdict.show(type, message);
 
       feedbackPanel.classList.remove("is-success", "is-error");
       feedbackPanel.classList.add("has-feedback", type === "success" ? "is-success" : "is-error");
@@ -853,6 +1051,12 @@
     function resetLevel() {
       anim.clearScheduled();
       feedbackTimer = 0;
+      // Before the narration. Resetting that cuts the sentence in the panel
+      // into words, and until the verdict is cleared the sentence in the panel
+      // is the verdict - so it would cut up the wrong sentence and be left
+      // holding spans the restore is about to throw away, and the question
+      // would come back blank.
+      panelVerdict.clear();
       narration.reset();
       wrongTimers.forEach((timer) => window.clearTimeout(timer));
       wrongTimers.clear();
@@ -1000,6 +1204,8 @@
       });
     }
 
+    const panelVerdict = createPanelVerdict(promptBanner);
+
     const narration = createNarration({
       banner: promptBanner,
       panel: pairGrid,
@@ -1020,6 +1226,11 @@
     function setFeedback(type, message) {
       window.clearTimeout(feedbackTimer);
       if (!SHOW_FEEDBACK) return;
+
+      // The instruction panel carries the verdict, as it does on every page.
+      // The panel under the board keeps only its icon, which says the same
+      // thing beside the board the answer was given on.
+      panelVerdict.show(type, message);
 
       feedbackPanel.classList.remove("is-success", "is-error");
       feedbackPanel.classList.add("has-feedback", type === "success" ? "is-success" : "is-error");
@@ -1231,6 +1442,8 @@
     function resetLevel() {
       anim.clearScheduled();
       feedbackTimer = 0;
+      // Before the narration, for the reason given in section 2's resetLevel.
+      panelVerdict.clear();
       narration.reset();
       foundPairs.clear();
       foundCards.clear();
@@ -1301,25 +1514,36 @@
      ====================================================================== */
 
   function createTankFlow(host, page, api) {
+    /* What this page can model: two source tanks, cut into the same number of
+       equal parts, pouring into a collector that has to be able to hold both.
+
+       It used to insist on exactly 1/4 + 2/4, and the pour below was written to
+       match - the collector's levels were the literals 1, 2, 3. That made the
+       part count a thing you could change in the level data and have the screen
+       silently fail to build, which is the worst of both: the numbers looked
+       editable and were not. The pour is written from the data now, so this only
+       has to check what the experiment genuinely needs. */
+    const sources = Array.isArray(page.sources) ? page.sources : [];
     const isSupportedWaterLab =
-      Array.isArray(page.sources) &&
-      page.sources.length === 2 &&
-      page.sources[0].id === "a" &&
-      page.sources[0].filled === 1 &&
-      page.sources[0].total === 4 &&
-      page.sources[1].id === "b" &&
-      page.sources[1].filled === 2 &&
-      page.sources[1].total === 4;
+      sources.length === 2 &&
+      sources[0].id === "a" &&
+      sources[1].id === "b" &&
+      sources[0].total === sources[1].total &&
+      sources[0].filled >= 1 &&
+      sources[1].filled >= 1 &&
+      sources[0].filled + sources[1].filled <= sources[0].total;
 
     if (!isSupportedWaterLab) {
-      throw new Error("tankFlow models the fixed 1/4 + 2/4 water experiment.");
+      throw new Error(
+        "tankFlow needs two sources, a and b, cut into the same number of equal " +
+          "parts, each holding at least one, and together no more than the tank holds.",
+      );
     }
 
     const lab = host.querySelector("[data-tank-lab]");
     const promptBanner = host.querySelector("[data-prompt-banner]");
     const scene = host.querySelector("[data-tank-scene]");
     const live = host.querySelector("[data-tank-live]");
-    const collectorReading = host.querySelector("[data-collector-reading]");
     const replayButton = host.querySelector("[data-replay]");
     const lessonNext = host.querySelector("[data-lesson-next]");
     const progress = host.querySelector("[data-progress]");
@@ -1346,6 +1570,7 @@
             top: form.querySelector('[data-fraction-part="top"]'),
             bottom: form.querySelector('[data-fraction-part="bottom"]'),
             keys: [...form.querySelectorAll(".tank-key")],
+            eraseKey: form.querySelector("[data-key-erase]"),
             // Which box the next number goes into, and the only piece of this
             // page's state the child cannot see written down anywhere - so it
             // is drawn on the box itself; see setActiveSlot.
@@ -1381,7 +1606,7 @@
     function setLabProgress(current) {
       progressLabel.textContent = `${current} of 3`;
       progressFill.style.width = `${(current / 3) * 100}%`;
-      progress.setAttribute("aria-label", `Water lab step ${current} of 3`);
+      progress.setAttribute("aria-label", `Juice jar activity step ${current} of 3`);
     }
 
     /* The wheels carry no caption, so what a tap is for is said in the two
@@ -1396,20 +1621,7 @@
     function filledDescription(label, fill) {
       if (!fill) return `${label} is divided into ${total} equal sections and is empty.`;
       const verb = fill === 1 ? "is" : "are";
-      return `${label} is divided into ${total} equal sections; ${fill} of the ${total} sections ${verb} filled.`;
-    }
-
-    function updateCollectorReading(fill) {
-      if (!collectorReading) return;
-      const fraction = collectorReading.querySelector(".tank-chip-fraction");
-      if (fraction) {
-        fraction.children[0].textContent = fill;
-        fraction.children[2].textContent = total;
-      }
-      collectorReading.setAttribute(
-        "aria-label",
-        fill ? `The collecting tank is ${fill} fourths full` : "The collecting tank is empty",
-      );
+      return `${label} is divided into ${total} equal sections; ${fill} of the ${total} sections ${verb} filled with juice.`;
     }
 
     function setTankFill(id, fill) {
@@ -1424,19 +1636,9 @@
 
       const description = unit.querySelector(`[data-tank-description="${id}"]`);
       if (description) {
-        const label = id === "collector" ? "The collecting tank" : sourceData.get(id).label;
+        const label = id === "collector" ? "The collecting jar" : sourceData.get(id).label;
         description.textContent = filledDescription(label, fill);
       }
-      if (id === "collector") updateCollectorReading(fill);
-    }
-
-    /* A solved tank keeps its answer beside it - the fraction chip is the only
-       label a tank ever wears, and it is only worn once it has been earned. */
-    function showAnswerChip(id, visible) {
-      const chip = host.querySelector(`[data-answer-chip="${id}"]`);
-      if (!chip) return;
-      chip.classList.toggle("is-visible", visible);
-      chip.setAttribute("aria-hidden", visible ? "false" : "true");
     }
 
     /* A locked entry is inert all the way through: the two boxes and every key
@@ -1449,6 +1651,9 @@
         key.disabled = locked;
       });
       if (locked) endDrag();
+      // Unlocking hands the pad back, and delete goes back to being out until
+      // there is something to delete.
+      else refreshEraseKey(entry);
     }
 
     /* ------------------------------------------------------ the number pad --
@@ -1462,7 +1667,6 @@
        who presses 4 knows before pressing it where the 4 is going to go.
        ---------------------------------------------------------------------- */
 
-    const AUTO_CHECK_DELAY = reducedMotion ? 60 : 420;
     const DRAG_THRESHOLD = 7;
     let autoCheckTimer = 0;
     let drag = null;
@@ -1486,22 +1690,32 @@
       });
     }
 
-    /* Both boxes hold a digit, so the answer is read - no button, and no
-       keystroke to say "done". The short wait is there so the second figure of
-       a two-figure denominator is not marked wrong before it has been written,
-       and so a dropped number is seen to land before the verdict lands on it;
-       every fresh change restarts it. */
-    function queueAutoCheck(id) {
+    /* The answer used to be read the moment both boxes held a digit. It is not
+       any more: the pad has a green key on it now, and a child who can see a
+       button that says "done" should be the one who decides when they are.
+       Reading it for them would take the decision away and, worse, would mark
+       a half-typed denominator wrong before the second figure was written.
+
+       Kept as the one place that knows the rule, so the boxes can go on calling
+       it as they change without every caller having to know it has gone quiet. */
+    function queueAutoCheck() {
       window.clearTimeout(autoCheckTimer);
-      if (state !== `identify-${id}`) return;
-      const entry = entries.get(id);
-      const top = entry.top.value.trim();
-      const bottom = entry.bottom.value.trim();
-      if (!top || !bottom) return;
-      if (`${top}/${bottom}` === entry.checked) return;
-      autoCheckTimer = window.setTimeout(() => {
-        if (!destroyed) readAnswer(id);
-      }, AUTO_CHECK_DELAY);
+    }
+
+    /* Delete has nothing to delete while both boxes are empty, so it says so by
+       going out rather than by doing nothing when it is pressed. */
+    function refreshEraseKey(entry) {
+      if (!entry.eraseKey || entry.top.disabled) return;
+      entry.eraseKey.disabled = !entry.top.value && !entry.bottom.value;
+    }
+
+    /* Confirm pressed with a box still empty. A short shake, and nothing else -
+       no verdict, no sound of being wrong. */
+    function nudgeEmptyEntry(entry) {
+      entry.form.classList.remove("is-nudged");
+      void entry.form.offsetWidth;
+      entry.form.classList.add("is-nudged");
+      audio.click(0.22);
     }
 
     function writeDigit(entry, id, part, digit) {
@@ -1518,7 +1732,8 @@
       // The next number goes to the empty box if there is one, and otherwise
       // stays where this one went, so a second press corrects it in place.
       setActiveSlot(entry, slotOf(entry, otherPart(part)).value ? part : otherPart(part));
-      queueAutoCheck(id);
+      refreshEraseKey(entry);
+      queueAutoCheck();
     }
 
     function pressKey(id, digit) {
@@ -1537,6 +1752,7 @@
       slotOf(entry, part).value = "";
       entry.form.classList.remove("is-wrong");
       setActiveSlot(entry, part);
+      refreshEraseKey(entry);
     }
 
     /* ------------------------------------------------------ picking one up --
@@ -1670,12 +1886,12 @@
       if (top === expected.filled && bottom === expected.total) return { correct: true };
 
       // Equivalent fractions are mathematically right, but this experiment
-      // needs fourths so the two like fractions can be combined band by band.
+      // needs the tank's own parts so the two like fractions can be combined band by band.
       if (top * expected.total === expected.filled * bottom) {
         return {
           correct: false,
           focus: "bottom",
-          message: `That is equal, but write it in fourths so the tanks can be combined.`,
+          message: `That is equal, but write it in ${pages.fractionWords(1, total).replace(/^one /, "")}s so the jars can be combined.`,
         };
       }
       if (bottom !== expected.total) {
@@ -1688,7 +1904,7 @@
       return {
         correct: false,
         focus: "top",
-        message: "Count the blue sections.",
+        message: "Count the orange juice sections.",
       };
     }
 
@@ -1725,7 +1941,7 @@
       lab.dataset.stage = "tank-b";
       setLabProgress(2);
       lockEntry(entries.get("b"), false);
-      announce("Tank A is one fourth full. Now find the fraction in Tank B.");
+      announce(`Jar A is ${pages.fractionWords(page.sources[0].filled, total)} full. Now find the fraction in Jar B.`);
       focusLater(entries.get("b").top);
     }
 
@@ -1736,9 +1952,9 @@
       setLabProgress(3);
       taps.get("a").disabled = false;
       taps.get("b").disabled = true;
-      setTapText("a", "Open the left tap", "Open the left tank's tap");
-      setTapText("b", "Locked", "The right tap is locked until the left tank is empty");
-      announce("Both fractions are ready. Open the left tap for Tank A first.");
+      setTapText("a", "Open the left tap", "Open Jar A's tap");
+      setTapText("b", "Locked", "Jar B's tap is locked until Jar A is empty");
+      announce("Both fractions are ready. Open the left tap for Jar A first.");
       focusLater(taps.get("a"));
     }
 
@@ -1748,10 +1964,9 @@
       lockEntry(entry, true);
       entry.form.classList.remove("is-wrong");
       entry.form.classList.add("is-correct");
-      showAnswerChip(id, true);
       units.get(id).classList.add("is-solved");
       audio.correct(0.74);
-      announce(`${source.label} is ${source.filled} fourth${source.filled === 1 ? "" : "s"} full.`);
+      announce(`${source.label} is ${pages.fractionWords(source.filled, total)} full.`);
 
       anim.schedule(id === "a" ? moveToTankB : prepareCombine, PHASE_DELAY);
     }
@@ -1786,9 +2001,9 @@
       pipes.get("a").classList.add("is-used");
       state = "await-b";
       taps.get("b").disabled = false;
-      setTapText("a", "The left tank is empty", "The left tank's tap is open and the tank is empty");
-      setTapText("b", "Open the right tap", "Open the right tank's tap");
-      announce("Tank A is empty. The collecting tank is one fourth full. Now open the right tap for Tank B.");
+      setTapText("a", "Jar A is empty", "Jar A's tap is open and the jar is empty");
+      setTapText("b", "Open the right tap", "Open Jar B's tap");
+      announce(`Jar A is empty. The collecting jar is ${pages.fractionWords(page.sources[0].filled, total)} full. Now open the right tap for Jar B.`);
       taps.get("b").focus({ preventScroll: true });
     }
 
@@ -1797,17 +2012,22 @@
       state = "pouring-a";
       taps.get("a").disabled = true;
       taps.get("a").classList.add("is-open");
-      setTapText("a", "Pouring...", "The left tank is pouring into the collecting tank");
+      setTapText("a", "Pouring juice...", "Jar A is pouring juice into the collecting jar");
       pipes.get("a").classList.add("is-flowing");
       lab.classList.add("is-pouring");
       audio.startWater(0.42);
 
-      anim.schedule(() => {
-        if (destroyed || state !== "pouring-a") return;
-        setTankFill("a", 0);
-        setTankFill("collector", 1);
-      }, WATER_LEAD);
-      anim.schedule(finishLeftPour, WATER_LEAD + WATER_STEP + WATER_SETTLE);
+      // One beat per part the tank is giving up, so a child sees the level fall
+      // and the collector rise by the same amount rather than jumping.
+      const parts = page.sources[0].filled;
+      for (let poured = 1; poured <= parts; poured += 1) {
+        anim.schedule(() => {
+          if (destroyed || state !== "pouring-a") return;
+          setTankFill("a", parts - poured);
+          setTankFill("collector", poured);
+        }, WATER_LEAD + WATER_STEP * (poured - 1));
+      }
+      anim.schedule(finishLeftPour, WATER_LEAD + WATER_STEP * parts + WATER_SETTLE);
     }
 
     function completeExperiment() {
@@ -1817,12 +2037,12 @@
       pipes.get("b").classList.remove("is-flowing");
       pipes.get("b").classList.add("is-used");
       lab.classList.remove("is-pouring");
-      setTapText("b", "The right tank is empty", "The right tank's tap is open and the tank is empty");
+      setTapText("b", "Jar B is empty", "Jar B's tap is open and the jar is empty");
       lab.dataset.stage = "complete";
       host.classList.add("is-complete", "is-next-ready");
       if (replayButton) replayButton.disabled = false;
       if (lessonNext) lessonNext.disabled = false;
-      announce("Great! One fourth plus two fourths equals three fourths.");
+      // Read off the level rather than written out, so the sentence can never`r`n      // claim a sum the tanks did not actually make.`r`n      announce(`Great! ${pages.fractionWords(page.sources[0].filled, total)} plus ${pages.fractionWords(page.sources[1].filled, total)} equals ${pages.fractionWords(page.sources[0].filled + page.sources[1].filled, total)}.`);
       audio.correct(0.82);
       anim.schedule(() => {
         if (destroyed) return;
@@ -1838,25 +2058,24 @@
       state = "pouring-b";
       taps.get("b").disabled = true;
       taps.get("b").classList.add("is-open");
-      setTapText("b", "Pouring...", "The right tank is pouring into the collecting tank");
+      setTapText("b", "Pouring juice...", "Jar B is pouring juice into the collecting jar");
       pipes.get("b").classList.add("is-flowing");
       lab.classList.add("is-pouring");
       audio.startWater(0.42);
 
-      // Tank B's two equal bands arrive as two visible beats: 1/4 + 1/4,
-      // then one more 1/4. The total therefore grows 1, 2, 3 rather than
-      // jumping from the first source straight to the answer.
-      anim.schedule(() => {
-        if (destroyed || state !== "pouring-b") return;
-        setTankFill("b", 1);
-        setTankFill("collector", 2);
-      }, WATER_LEAD);
-      anim.schedule(() => {
-        if (destroyed || state !== "pouring-b") return;
-        setTankFill("b", 0);
-        setTankFill("collector", 3);
-      }, WATER_LEAD + WATER_STEP);
-      anim.schedule(completeExperiment, WATER_LEAD + WATER_STEP * 2 + WATER_SETTLE);
+      // The same beat per part, carrying on from where the first tank left the
+      // collector - so the level climbs one part at a time all the way to the
+      // answer rather than jumping to it.
+      const already = page.sources[0].filled;
+      const parts = page.sources[1].filled;
+      for (let poured = 1; poured <= parts; poured += 1) {
+        anim.schedule(() => {
+          if (destroyed || state !== "pouring-b") return;
+          setTankFill("b", parts - poured);
+          setTankFill("collector", already + poured);
+        }, WATER_LEAD + WATER_STEP * (poured - 1));
+      }
+      anim.schedule(completeExperiment, WATER_LEAD + WATER_STEP * parts + WATER_SETTLE);
     }
 
     function resetExperiment() {
@@ -1882,7 +2101,6 @@
         entry.checked = "";
         setActiveSlot(entry, "top");
         lockEntry(entry, source.id !== "a");
-        showAnswerChip(source.id, false);
         units.get(source.id).classList.remove("is-solved", "is-counting");
       });
 
@@ -1890,14 +2108,14 @@
         tap.disabled = true;
         tap.classList.remove("is-open");
       });
-      setTapText("a", "Open the left tap", "Open the left tank's tap");
-      setTapText("b", "Open the right tap", "Open the right tank's tap");
+      setTapText("a", "Open the left tap", "Open Jar A's tap");
+      setTapText("b", "Open the right tap", "Open Jar B's tap");
       pipes.forEach((pipe) => pipe.classList.remove("is-flowing", "is-used"));
       if (replayButton) replayButton.disabled = true;
       if (lessonNext) lessonNext.disabled = true;
       host.classList.add("is-listening");
       narration.start();
-      announce("The water lab has restarted. Find the fraction in Tank A.");
+      announce("The juice jar activity has restarted. Find the fraction in Jar A.");
     }
 
     /* The first step is spoken, so the banner and the clip are one unit here
@@ -1918,9 +2136,22 @@
       // and a form of two text boxes is not implicitly submitted by Enter
       // either. Kept all the same, so a browser that does submit it is answered
       // rather than reloading the game.
+      /* The pad's green key is a submit button, so this is what answers it -
+         and Enter from a real keyboard arrives here too, which is why the two
+         behave identically without either being special-cased.
+
+         An empty box is not an answer, so it is not read as one: the entry
+         nudges instead, and the child is left where they were rather than
+         being told they are wrong for not having said anything yet. */
       entry.form.addEventListener("submit", (event) => {
         event.preventDefault();
         window.clearTimeout(autoCheckTimer);
+
+        if (!entry.top.value.trim() || !entry.bottom.value.trim()) {
+          nudgeEmptyEntry(entry);
+          return;
+        }
+
         readAnswer(id);
       });
 
@@ -1933,7 +2164,7 @@
         input.addEventListener("input", () => {
           input.value = input.value.replace(/[^0-9]/g, "");
           entry.form.classList.remove("is-wrong");
-          queueAutoCheck(id);
+          queueAutoCheck();
         });
         // Enter is a child saying "read it now", so the wait is cut short and
         // the answer is read on the spot.
@@ -1946,6 +2177,11 @@
       });
 
       entry.keys.forEach((key) => {
+        // Confirm submits the form it stands in, which the handler above
+        // answers - so it wants none of the wiring below and must not be
+        // mistaken for the delete key just because it carries no digit.
+        if (key.dataset.keyConfirm !== undefined) return;
+
         const digit = key.dataset.keyDigit;
         if (!digit) {
           key.addEventListener("click", () => eraseDigit(id));
@@ -1988,7 +2224,7 @@
     return {
       enter() {
         host.classList.add("is-ready", "is-listening");
-        announce("What fraction of Tank A is filled?");
+        announce("What fraction of Jar A is filled with juice?");
         // Waits on the scene fading in: a voice talking over a board that is
         // not there yet is the one thing this is meant to avoid.
         narration.startWhenVisible();
@@ -2201,6 +2437,19 @@
     // own, so there is nothing to hand back here.
     button.disabled = true;
     api.skipSection();
+  });
+
+  /* The tap sound, for every button in the game in one place. It is bound to
+     the document rather than to each button because the pages rebuild their
+     buttons on every level - a per-button listener would have to be re-attached
+     each time, and a button added by a page built later would be silent. It
+     fires on `pointerdown` so the sound lands with the finger rather than after
+     whatever the tap goes on to set off, and a disabled button says nothing,
+     because nothing is what it does. */
+  document.addEventListener("pointerdown", (event) => {
+    const button = event.target instanceof Element && event.target.closest("button");
+    if (!button || button.disabled) return;
+    audio.click();
   });
 
   startButton.addEventListener("click", startGame);

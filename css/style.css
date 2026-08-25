@@ -1,4 +1,4 @@
-/* ===========================================================================
+﻿/* ===========================================================================
    style.css - design tokens, the shell every page sits in, the chrome pages
    share, and then one block per page type.
 
@@ -76,6 +76,27 @@
   --green: #20b962;
   --red: #ed5260;
 
+  /* The instruction panel. One palette, used by every page's panel, so the
+     sentence the child is answering looks the same wherever it is asked. */
+  --panel-lit: #20a8f2;
+  --panel-face: #0877d7;
+  --panel-deep: #0752b5;
+  --panel-foot: #06479d;
+  --panel-edge: #f8fbff;
+  --panel-edge-inner: #b9e7ff;
+  --panel-ink: #06285a;
+  --spark: #ffd633;
+  --spark-lit: #fff19a;
+  --spark-deep: #f6a914;
+
+  /* The wood and paper of the hanging board, as colours - so anything else the
+     game has to build a board out of is cut from the same tree. */
+  --board-wood: #c8842f;
+  --board-wood-deep: #a05f1c;
+  --board-edge: #6b3d12;
+  --board-paper: #fbf0d6;
+  --board-paper-deep: #f2e3c0;
+
   /* Shell padding shrinks with the viewport so the page always fits. */
   --shell-pad-y: clamp(10px, 3svh, 24px);
   --shell-pad-x: clamp(12px, 2.5vw, 28px);
@@ -92,6 +113,11 @@
      depth whether anything is showing in them or not. Nothing shifts when a
      finished level puts the way on into the footer, and no page has to
      reserve the bands for itself. */
+  /* The depth the instruction panel's row holds, whether the panel is in it or
+     has folded away. Every page's panel is sized inside this, so one value here
+     keeps all four boards sitting at the same height. */
+  --prompt-h: clamp(56px, 10svh, 100px);
+
   --chrome-header-h: clamp(20px, 2.8svh, 28px);
   /* The breathing space between a band and the board, above and below alike -
      one value, so the board is inset by the same amount at both ends. */
@@ -101,10 +127,10 @@
      again alike - so the strip cannot change height with the word on the
      button, and the last level of a section does not sit differently from the
      ones before it. */
-  --action-pad-y: clamp(9px, 1.3svh, 13px);
-  --action-pad-x: clamp(24px, 2.4vw, 34px);
-  --action-border: clamp(3px, 0.4vw, 4px);
-  --action-font: clamp(18px, min(1.4vw, 2.4svh), 20px);
+  --action-pad-y: clamp(17px, 2.8svh, 27px);
+  --action-pad-x: clamp(46px, 5vw, 82px);
+  --action-border: clamp(4px, 0.55vw, 6px);
+  --action-font: clamp(26px, min(2.5vw, 4.2svh), 40px);
   /* What those four add up to. The buttons carry an explicit line-height of
      1.2 so this is the height they actually are, which is what lets section 1
      centre its button in the footer strip without a wrapper to centre it in. */
@@ -135,10 +161,7 @@ body {
 body {
   overflow-x: hidden;
   color: var(--ink);
-  background:
-    radial-gradient(circle at 15% 18%, rgba(255, 255, 255, 0.92) 0 5%, transparent 18%),
-    radial-gradient(circle at 88% 80%, rgba(255, 255, 255, 0.75) 0 4%, transparent 20%),
-    linear-gradient(145deg, #f8fdff 0%, #dff3ff 48%, #ccecff 100%);
+  background: #bcecff url("../assets/images/game-background.png") center / cover fixed no-repeat;
   font-family: var(--font-text);
 }
 
@@ -176,11 +199,7 @@ button {
    the shell skip `overflow: hidden` and simply scroll if content ever spills. */
 .game-shell::before,
 .game-shell::after {
-  position: fixed;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.42);
-  content: "";
-  filter: blur(1px);
+  display: none;
 }
 
 .game-shell::before {
@@ -198,12 +217,7 @@ button {
 }
 
 .sky-decoration {
-  position: absolute;
-  width: 82px;
-  height: 24px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.56);
-  filter: blur(2px);
+  display: none;
 }
 
 .sky-decoration::before,
@@ -238,11 +252,126 @@ button {
   transform: scale(0.72);
 }
 
+/* ------------------------------------------------------------- the breeze --
+   Leaves blowing through the park the game is set in. This is scenery, so it
+   belongs to the scenery: a negative z-index puts the whole layer above the
+   park photograph on the body and behind every card, panel and button, and a
+   leaf can never cross something the child is reading or tapping.
+
+   Six is the whole wind. Each leaf crosses on its own clock and starts part-way
+   through its crossing, so they never travel as a flock; at these speeds one or
+   two are in view at a time, which is weather rather than decoration.
+   ---------------------------------------------------------------------- */
+
+.ambience {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Holds the drawing only - the leaves below are all `use` of it. */
+.ambience__stencil {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.leaf {
+  /* Overridden per leaf below; these are the values a leaf falls back on. */
+  --leaf-size: 24px;
+  --leaf-alpha: 0.5;
+  --leaf-cross: 30s;
+  --leaf-spin: 8s;
+  /* Negative, so a leaf is already part-way across when the game opens. */
+  --leaf-start: -6s;
+
+  position: absolute;
+  /* Off the left edge, so a leaf blows in rather than appearing. */
+  left: -9vw;
+  width: var(--leaf-size);
+  aspect-ratio: 24 / 30;
+  opacity: 0;
+  animation: leaf-drift var(--leaf-cross) linear var(--leaf-start) infinite;
+}
+
+/* Two elements, two movements: the span carries the leaf across on the wind,
+   the drawing inside it turns over as it goes. Nesting them keeps the crossing
+   and the tumble on separate clocks, which is what stops the leaf from
+   pirouetting in step with the gusts. */
+.leaf svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: leaf-tumble var(--leaf-spin) linear infinite;
+}
+
+.leaf--one {
+  --leaf-size: 26px;
+  --leaf-cross: 27s;
+  --leaf-spin: 7.5s;
+  --leaf-start: -4s;
+  top: 9%;
+  color: #6fc23c;
+}
+
+.leaf--two {
+  --leaf-size: 18px;
+  --leaf-alpha: 0.42;
+  --leaf-cross: 35s;
+  --leaf-spin: 9.4s;
+  --leaf-start: -15s;
+  top: 27%;
+  color: #93d65b;
+}
+
+.leaf--three {
+  --leaf-size: 31px;
+  --leaf-alpha: 0.55;
+  --leaf-cross: 23s;
+  --leaf-spin: 6.2s;
+  --leaf-start: -19s;
+  top: -4%;
+  color: #4fa62c;
+}
+
+.leaf--four {
+  --leaf-size: 15px;
+  --leaf-alpha: 0.4;
+  --leaf-cross: 39s;
+  --leaf-spin: 11s;
+  --leaf-start: -8s;
+  top: 45%;
+  color: #a8dd6a;
+}
+
+.leaf--five {
+  --leaf-size: 22px;
+  --leaf-alpha: 0.48;
+  --leaf-cross: 31s;
+  --leaf-spin: 8.3s;
+  --leaf-start: -25s;
+  top: 62%;
+  color: #64b636;
+}
+
+/* The one turning leaf, so the wind is not all the same green. */
+.leaf--six {
+  --leaf-size: 14px;
+  --leaf-alpha: 0.38;
+  --leaf-cross: 43s;
+  --leaf-spin: 12.5s;
+  --leaf-start: -33s;
+  top: 78%;
+  color: #d2c74f;
+}
+
 /* ======================================================== 4. start screen =
-   Sits over the whole game until the child taps. While the font and the voice
-   clip load it shows three bouncing dots; once they are in, the dots give way
-   to the button. Everything here uses the game palette so the screen reads as
-   the same world the pages live in, just before they open.
+   Sits over the whole game until the child taps. The title art is the screen -
+   wordmark, tagline and park in one image - so the only thing built here is the
+   way in: three bouncing dots while the font and the voice clip load, then the
+   Start button in their place, standing in the clearing the art leaves for it.
    ======================================================================== */
 
 .start-screen {
@@ -250,12 +379,10 @@ button {
   z-index: 60;
   inset: 0;
   display: grid;
-  place-items: center;
-  padding: var(--shell-pad-y) var(--shell-pad-x);
-  background:
-    radial-gradient(circle at 18% 20%, rgba(255, 255, 255, 0.95) 0 6%, transparent 22%),
-    radial-gradient(circle at 84% 78%, rgba(255, 255, 255, 0.8) 0 5%, transparent 24%),
-    linear-gradient(150deg, #f8fdff 0%, #dff3ff 46%, #ccecff 100%);
+  align-content: end;
+  justify-items: center;
+  padding: var(--shell-pad-y) var(--shell-pad-x) clamp(18px, 6svh, 62px);
+  background: #bcecff url("../assets/images/banner.png") center / cover no-repeat;
   transition: opacity 0.55s ease, transform 0.6s cubic-bezier(0.3, 0.9, 0.25, 1);
 }
 
@@ -267,51 +394,39 @@ button {
   pointer-events: none;
 }
 
-.start-screen__panel {
+.start-screen__cue {
+  position: relative;
   display: grid;
-  /* The dots and the button share the `cue` row, so swapping one for the other
-     never nudges the title sitting above them. */
-  grid-template-areas:
-    "melon"
-    "title"
-    "tagline"
-    "cue";
+  /* The dots and the button share one cell, so swapping one for the other
+     cannot move where the way in stands. */
+  grid-template-areas: "cue";
   justify-items: center;
-  max-width: min(620px, 100%);
-  text-align: center;
+  align-items: center;
 }
 
-.start-screen__melon {
-  font-size: clamp(64px, min(11vw, 16svh), 132px);
-  line-height: 1;
-  animation: melon-hover 3.1s ease-in-out infinite;
-}
-
-.start-screen__title {
-  margin: clamp(10px, 2.4svh, 22px) 0 0;
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: clamp(28px, min(5.4vw, 7svh), 62px);
-  font-weight: 400;
-  line-height: 1.05;
-}
-
-.start-screen__tagline {
-  margin: clamp(6px, 1.4svh, 12px) 0 0;
-  color: #3bc6ff;
-  font-size: clamp(14px, min(2vw, 2.8svh), 24px);
-  font-weight: 600;
+/* A soft ring breathing just outside the button, so it looks lit rather than
+   only drawn. It hangs off the cue rather than the button because the button's
+   own breathe animation makes it a stacking context, which would flip a
+   negative-z-index child of it in front of its face. */
+.start-screen__cue::before {
+  position: absolute;
+  inset: clamp(-24px, -2.6vw, -14px);
+  border-radius: 999px;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.6),
+    rgba(255, 255, 255, 0) 74%
+  );
+  opacity: 0;
+  content: "";
+  pointer-events: none;
 }
 
 .start-screen__loading,
 .start-button {
   grid-area: cue;
-  margin: clamp(18px, 4svh, 40px) 0 0;
+  margin: 0;
 }
-
-.start-screen__melon { grid-area: melon; }
-.start-screen__title { grid-area: title; }
-.start-screen__tagline { grid-area: tagline; }
 
 .start-screen__loading {
   display: flex;
@@ -340,18 +455,34 @@ button {
   visibility: hidden;
 }
 
+/* The one thing on the screen the child has to find, so it is sized to be
+   found: a chunky wooden-park green, a lit top edge, and a solid stack of
+   colour under it that the press collapses into. */
 .start-button {
-  padding: clamp(13px, 2svh, 19px) clamp(30px, 4.5vw, 58px);
-  border: clamp(4px, 0.55vw, 5px) solid var(--ink);
+  position: relative;
+  padding: clamp(18px, 3svh, 30px) clamp(56px, 9vw, 128px);
+  border: clamp(4px, 0.6vw, 7px) solid #14320c;
   border-radius: 999px;
-  color: var(--ink);
-  background: #ffdf50;
+  color: white;
+  background: linear-gradient(180deg, #a6f06d 0%, #6ed042 26%, #4bb62b 62%, #37a01f 100%);
+  /* A real button rather than a coloured pill: a lit rim along the top, the
+     body shaded away underneath it, and then a solid side stacked below in
+     three steps - light green, dark green, ink - so the button has a thickness
+     the press can collapse rather than a shadow it can only dim. */
   box-shadow:
-    0 clamp(6px, 0.9vw, 9px) 0 #ffa93a,
-    clamp(5px, 0.7vw, 8px) clamp(10px, 1.3vw, 15px) 0 rgba(79, 151, 194, 0.2);
+    inset 0 clamp(3px, 0.45vw, 6px) 0 rgba(255, 255, 255, 0.75),
+    inset 0 clamp(-16px, -1.6vw, -10px) clamp(10px, 1.2vw, 16px) -6px rgba(20, 74, 12, 0.55),
+    0 clamp(6px, 0.9vw, 9px) 0 #2f8a1c,
+    0 clamp(12px, 1.7vw, 18px) 0 #226a14,
+    0 clamp(14px, 2vw, 21px) 0 #14320c,
+    0 clamp(20px, 2.8vw, 30px) clamp(16px, 2.4vw, 30px) rgba(23, 58, 16, 0.38);
   cursor: pointer;
-  font-size: clamp(17px, min(2.3vw, 3.2svh), 30px);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: clamp(26px, min(3.6vw, 5.2svh), 50px);
+  font-weight: 400;
+  letter-spacing: 0.07em;
+  line-height: 1.1;
+  text-transform: uppercase;
   opacity: 0;
   visibility: hidden;
   transform: translateY(16px) scale(0.9);
@@ -361,6 +492,61 @@ button {
     box-shadow 0.18s ease;
 }
 
+.start-button__label {
+  position: relative;
+  text-shadow:
+    -2px -2px 0 #14320c,
+    2px -2px 0 #14320c,
+    -2px 2px 0 #14320c,
+    2px 2px 0 #14320c,
+    0 clamp(4px, 0.55vw, 7px) 0 rgba(20, 74, 12, 0.75);
+}
+
+/* The gloss on the top face. Inset from the rim and rounded, so it reads as
+   light lying on a curved surface rather than a band painted across a flat one. */
+.start-button::before {
+  position: absolute;
+  top: clamp(5px, 0.7vw, 9px);
+  right: clamp(16px, 2.4vw, 34px);
+  left: clamp(16px, 2.4vw, 34px);
+  height: 42%;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72),
+    rgba(255, 255, 255, 0.12) 60%,
+    rgba(255, 255, 255, 0)
+  );
+  content: "";
+  pointer-events: none;
+}
+
+/* Clips the sweep below to the pill, so the shine runs across the face and
+   stops at the border rather than crossing it. */
+.start-button__sheen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.start-button__sheen::after {
+  position: absolute;
+  top: -30%;
+  left: 0;
+  width: 30%;
+  height: 160%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0),
+    rgba(255, 255, 255, 0.6),
+    rgba(255, 255, 255, 0)
+  );
+  content: "";
+  transform: translateX(-160%) skewX(-18deg);
+}
+
 .start-screen.is-loaded .start-button {
   opacity: 1;
   visibility: visible;
@@ -368,24 +554,45 @@ button {
   animation: start-button-breathe 2.4s ease-in-out 0.6s infinite;
 }
 
+/* The two decorations only run once the button has finished arriving, so its
+   entrance is never competing with them. */
+.start-screen.is-loaded .start-screen__cue::before {
+  animation: start-halo-pulse 2.4s ease-in-out 0.6s infinite;
+}
+
+.start-screen.is-loaded .start-button__sheen::after {
+  animation: start-sheen-sweep 3.6s ease-in-out 1.3s infinite;
+}
+
 .start-button:hover:not(:disabled),
 .start-button:focus-visible:not(:disabled) {
   box-shadow:
-    0 clamp(9px, 1.2vw, 12px) 0 #ffa93a,
-    clamp(5px, 0.7vw, 8px) clamp(13px, 1.7vw, 19px) 0 rgba(79, 151, 194, 0.24);
+    inset 0 clamp(3px, 0.45vw, 6px) 0 rgba(255, 255, 255, 0.85),
+    inset 0 clamp(-16px, -1.6vw, -10px) clamp(10px, 1.2vw, 16px) -6px rgba(20, 74, 12, 0.5),
+    0 clamp(7px, 1vw, 11px) 0 #2f8a1c,
+    0 clamp(14px, 2vw, 21px) 0 #226a14,
+    0 clamp(16px, 2.3vw, 24px) 0 #14320c,
+    0 clamp(24px, 3.2vw, 36px) clamp(18px, 2.8vw, 34px) rgba(23, 58, 16, 0.42);
 }
 
 .start-button:focus-visible {
-  outline: 4px solid rgba(26, 145, 230, 0.32);
-  outline-offset: 5px;
+  outline: 4px solid rgba(255, 255, 255, 0.72);
+  outline-offset: 6px;
 }
 
+/* Pressed: the button drops the whole depth of its stack, so the tap reads as
+   the button going down rather than changing colour. */
+/* Pressed: the side collapses to almost nothing and the button drops the whole
+   depth of it, so the tap is the button going into the ground. */
 .start-button:active:not(:disabled) {
   animation: none;
-  transform: translateY(4px) scale(0.98);
+  transform: translateY(clamp(11px, 1.6vw, 17px)) scale(0.985);
   box-shadow:
-    0 2px 0 #ffa93a,
-    clamp(3px, 0.4vw, 5px) clamp(5px, 0.7vw, 8px) 0 rgba(79, 151, 194, 0.18);
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -6px 8px -4px rgba(20, 74, 12, 0.5),
+    0 2px 0 #2f8a1c,
+    0 3px 0 #14320c,
+    0 5px 10px rgba(23, 58, 16, 0.3);
 }
 
 /* ============================================================= 5. screens =
@@ -409,7 +616,11 @@ button {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: var(--chrome-header-h) minmax(0, 1fr) var(--chrome-footer-h);
+  /* Four rows now, not three: the instruction panel has one of its own between
+     the progress strip and the board. It is `auto`, so a page that folds its
+     panel away once the sentence has been read gives the whole row back to the
+     board rather than leaving a gap where a question used to be. */
+  grid-template-rows: var(--chrome-header-h) auto minmax(0, 1fr) var(--chrome-footer-h);
   row-gap: var(--chrome-gap);
   /* The page fills the shell rather than being centred in it as tall as its
      contents happen to be, which is what puts the header band at the same
@@ -463,6 +674,10 @@ button {
 
 .page-body {
   position: relative;
+  /* One layer. The board raises pieces of itself while it works - the melon
+     card goes to 7 while the count is explained - and without this those would
+     climb past the instruction panel above rather than past their neighbours. */
+  isolation: isolate;
   display: flex;
   min-width: 0;
   /* The row is `minmax(0, 1fr)`; this is the matching floor on the item, so a
@@ -504,42 +719,164 @@ button {
   background: linear-gradient(90deg, #25b8f3, #44d79b);
 }
 
-/* --------------------------------------------------------- prompt banner --
-   The sentence the child is answering. Where a page has a voice clip the
-   banner is driven by it - see the slice quiz block below - but the shape and
-   colour are the same everywhere.
+/* ---------------------------------------------------- instruction panel --
+   The sentence the child is answering. One component, used by all four pages:
+   a single blue capsule, a white edge that lifts it off the sky, and a small
+   gold sparkle either side of the words to frame them. Nothing else - no tabs,
+   badges or icons - because the panel has to be read at a glance and then
+   stopped being looked at.
+
+   `[ sparkle ]   Tap on the fraction shown.   [ sparkle ]`
+
+   Only the size and the way it leaves are a page's own business; those are in
+   the per-page blocks below. Everything that makes it look like this is here,
+   so the four pages cannot drift apart.
    ---------------------------------------------------------------------- */
+
+/* The row the panel stands in, across the full width of the screen - so the
+   panel is centred on the screen rather than on whichever column of whichever
+   board happens to be under it. */
+.page-prompt {
+  position: relative;
+  /* Above the board. Section 1's vines run off the top of the screen and would
+     otherwise cross the sentence on their way past. */
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  /* The row keeps its depth whether the panel is standing in it or has folded
+     away. Three of the four pages collapse their panel once the sentence has
+     been read, and without this the row collapses with it - which pulls the
+     whole board up by half the panel's height the moment the child stops
+     reading. Reserving the space keeps the board where it was put: centred, and
+     still centred a second later. */
+  min-height: calc(var(--prompt-h) + var(--chrome-gap) * 2);
+  padding: var(--chrome-gap) 0;
+}
 
 .prompt-banner {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: clamp(4px, 0.55vw, 5px) solid var(--ink);
-  border-radius: clamp(18px, 2vw, 24px);
+  gap: clamp(14px, 1.8vw, 30px);
+  /* One instruction panel throughout the game. Level 1 supplies the visual
+     design; a shared width and height stop later sections changing the panel
+     when their wording is longer or shorter. */
+  width: min(820px, 100%);
+  height: clamp(92px, 12svh, 122px);
+  max-width: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  padding: clamp(10px, 1.8svh, 20px) clamp(20px, 4vw, 60px);
+  /* The white edge is a real border rather than a shadow ring, so it takes part
+     in the layout instead of quietly overlapping whatever sits above. */
+  border: clamp(3px, 0.48vw, 7px) solid var(--panel-edge);
+  border-radius: clamp(18px, 2.2vw, 36px);
   color: white;
-  margin:10px;
-  background: linear-gradient(180deg, #35bcfa 0%, #20a4ee 100%);
-  box-shadow: 10px 12px 0 rgba(76, 157, 205, 0.22);
+  /* Two layers: the gloss along the top edge, then the body. The body is
+     brightest just above the middle and sinks to the foot colour, which is what
+     gives a flat capsule its curve. */
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.3) 0%,
+      rgba(255, 255, 255, 0.07) 24%,
+      rgba(255, 255, 255, 0) 46%
+    ),
+    linear-gradient(
+      180deg,
+      var(--panel-lit) 0%,
+      var(--panel-face) 42%,
+      var(--panel-deep) 80%,
+      var(--panel-foot) 100%
+    );
+  box-shadow:
+    /* the pale second edge, just inside the white one */
+    inset 0 0 0 clamp(2px, 0.2vw, 3px) var(--panel-edge-inner),
+    /* dimension: light caught along the top, shade gathered at the foot */
+    inset 0 clamp(3px, 0.34vw, 5px) clamp(4px, 0.5vw, 8px) rgba(255, 255, 255, 0.26),
+    inset 0 clamp(-6px, -0.45vw, -4px) 0 rgba(4, 42, 92, 0.32),
+    /* and the panel standing a little off the page, not floating over it */
+    0 clamp(6px, 0.75vw, 12px) clamp(11px, 1.3vw, 20px) rgba(9, 46, 92, 0.3);
+  opacity: 0;
+  transform: translateY(-10px);
+  transition:
+    opacity 0.28s ease-out,
+    transform 0.3s ease-out;
+}
+
+/* Arrived - and on a page with a voice clip, arrived with it. */
+.prompt-banner.is-speaking {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .prompt-title {
   margin: 0;
   text-align: center;
-  font-size: clamp(21px, min(3.2vw, 5svh), 48px);
-  line-height: 1.05;
-  letter-spacing: 0.01em;
-  text-shadow:
-    -2px -2px 0 #23465d,
-    2px -2px 0 #23465d,
-    -2px 2px 0 #23465d,
-    2px 2px 0 #23465d;
+  color: white;
+  font-family: var(--font-text);
+  font-size: clamp(20px, min(3.1vw, 4.8svh), 58px);
+  font-weight: 800;
+  line-height: 1.12;
+  /* Enough to seat the white type on the blue, and no more: an outline or a
+     glow here would cost more legibility than it buys. */
+  text-shadow: 0 2px 0 rgba(6, 40, 86, 0.42);
 }
 
+/* --------------------------------------------------- the panel's verdict --
+   Answered, so the panel stops asking and starts telling: the wording is
+   replaced where the child is already looking, rather than a line of text
+   appearing somewhere else on the page.
+
+   The panel stays blue through both verdicts. It is the one component the game
+   repeats on every screen, and recolouring it green or orange for a moment
+   costs more - the thing the child has learned to read stops looking like
+   itself - than the colour was ever worth. So the verdict is carried by the
+   words and by how the panel moves: right swells and settles, wrong shakes its
+   head once. Neither carries an icon; a cross stamped on a first attempt is a
+   mark against the child, and the wording says it without one.
+   ---------------------------------------------------------------------- */
+
+.prompt-banner.is-verdict-right {
+  animation: panel-verdict-pop 0.52s cubic-bezier(0.2, 1.4, 0.35, 1);
+}
+
+.prompt-banner.is-verdict-wrong {
+  animation: panel-verdict-shake 0.5s ease;
+}
+
+/* One word of the instruction. They arrive in step with the voice reading them
+   - app.js drives that off the clip's own playhead - so the sentence is written
+   as it is said rather than sitting there while it is read out.
+
+   `inline-block` is what makes a word able to move at all; wrapping is still
+   the parent's business, so a long instruction breaks between words as before. */
+.prompt-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.34em) scale(0.8);
+  transition:
+    opacity 0.16s ease,
+    transform 0.28s cubic-bezier(0.2, 1.6, 0.35, 1);
+}
+
+.prompt-word.is-shown {
+  opacity: 1;
+  transform: none;
+}
+
+/* The two sparkles. Small on purpose - they mark where the sentence begins and
+   ends, and are the same weight as each other so neither pulls the eye. */
 .prompt-rays {
-  color: white;
-  font-size: clamp(20px, 2.6vw, 34px);
+  color: var(--spark);
+  font-size: clamp(14px, 1.6vw, 26px);
   line-height: 1;
+  text-shadow:
+    0 -1px 0 var(--spark-lit),
+    0 2px 0 var(--spark-deep),
+    0 0 9px rgba(255, 214, 51, 0.5);
 }
 
 /* --------------------------------------------- footer band, its buttons --
@@ -574,28 +911,53 @@ button {
   grid-column: 2;
 }
 
+/* The way on, and the only button on the strip. Built the same way as Start on
+   the opening screen - a lit top edge, a solid stack of colour underneath that
+   the press collapses into, and a gloss over the top half - so every button in
+   the game that moves the child forward is recognisably the same object. */
 .lesson-next,
 .replay-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: clamp(6px, 0.8vw, 10px);
+  gap: clamp(7px, 0.9vw, 12px);
   padding: var(--action-pad-y) var(--action-pad-x);
   border: var(--action-border) solid var(--ink);
   border-radius: 999px;
   color: white;
   cursor: pointer;
+  font-family: var(--font-display);
   font-size: var(--action-font);
-  font-weight: 700;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   line-height: 1.2;
+  text-shadow: 0 clamp(2px, 0.25vw, 3px) 0 rgba(6, 52, 82, 0.5);
   opacity: 0;
   pointer-events: none;
 }
 
+/* The gloss. Sits over the top half only, inset from the border, so the button
+   reads as a rounded surface catching light rather than a flat fill. */
+.lesson-next::before,
+.replay-button::before {
+  position: absolute;
+  top: clamp(4px, 0.55vw, 7px);
+  right: clamp(12px, 1.6vw, 22px);
+  left: clamp(12px, 1.6vw, 22px);
+  height: 40%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+  content: "";
+  pointer-events: none;
+}
+
 .lesson-next {
-  background: linear-gradient(180deg, #35bcfa 0%, #1f9fe9 100%);
+  background: linear-gradient(180deg, #5fd4ff 0%, #2bb0f5 48%, #1189d9 100%);
   box-shadow:
-    0 clamp(5px, 0.7vw, 7px) 0 #106e9f,
-    clamp(4px, 0.6vw, 7px) clamp(9px, 1.1vw, 13px) 0 rgba(79, 151, 194, 0.2);
+    inset 0 clamp(3px, 0.4vw, 5px) 0 rgba(255, 255, 255, 0.4),
+    inset 0 -5px 0 rgba(6, 62, 100, 0.32),
+    0 clamp(7px, 1vw, 11px) 0 #0d6ba0,
+    0 clamp(11px, 1.6vw, 18px) clamp(12px, 1.8vw, 22px) rgba(12, 68, 104, 0.28);
   transform: translateY(10px) scale(0.94);
   transition:
     opacity 0.32s ease,
@@ -607,38 +969,57 @@ button {
    button in every measurement that touches the strip - only the colour and
    the way it arrives are its own. */
 .replay-button {
-  border-color: #126f9e;
-  background: linear-gradient(180deg, #31b8f3, #1598dc);
-  box-shadow: 0 clamp(4px, 0.6vw, 5px) 0 #0e6c9d;
+  background: linear-gradient(180deg, #8beb68 0%, #4ac72f 50%, #2f9c1f 100%);
+  box-shadow:
+    inset 0 clamp(3px, 0.4vw, 5px) 0 rgba(255, 255, 255, 0.42),
+    inset 0 -5px 0 rgba(20, 74, 12, 0.32),
+    0 clamp(7px, 1vw, 11px) 0 #1f7a14,
+    0 clamp(11px, 1.6vw, 18px) clamp(12px, 1.8vw, 22px) rgba(23, 58, 16, 0.28);
+  text-shadow: 0 clamp(2px, 0.25vw, 3px) 0 rgba(20, 74, 12, 0.5);
   transform: translateY(8px);
   transition:
     opacity 0.25s ease,
     transform 0.25s ease,
-    filter 0.2s ease;
+    box-shadow 0.18s ease;
 }
 
-.replay-button:hover,
-.replay-button:focus-visible {
-  filter: brightness(1.08);
-}
-
-.lesson-next__arrow {
-  font-size: 1.15em;
-  line-height: 1;
-  transition: transform 0.22s ease;
-}
-
+/* Both lift on hover and drop the whole depth of their stack on the press, so
+   the tap reads as the button going down. */
 .lesson-next:hover:not(:disabled),
 .lesson-next:focus-visible:not(:disabled) {
   transform: translateY(-3px) scale(1.02);
   box-shadow:
-    0 clamp(8px, 1vw, 10px) 0 #106e9f,
-    clamp(4px, 0.6vw, 7px) clamp(12px, 1.4vw, 16px) 0 rgba(79, 151, 194, 0.22);
+    inset 0 clamp(3px, 0.4vw, 5px) 0 rgba(255, 255, 255, 0.46),
+    inset 0 -5px 0 rgba(6, 62, 100, 0.32),
+    0 clamp(10px, 1.4vw, 15px) 0 #0d6ba0,
+    0 clamp(15px, 2.2vw, 24px) clamp(14px, 2.2vw, 28px) rgba(12, 68, 104, 0.3);
 }
 
-.lesson-next:hover:not(:disabled) .lesson-next__arrow,
-.lesson-next:focus-visible:not(:disabled) .lesson-next__arrow {
-  transform: translateX(3px);
+.replay-button:hover:not(:disabled),
+.replay-button:focus-visible:not(:disabled) {
+  box-shadow:
+    inset 0 clamp(3px, 0.4vw, 5px) 0 rgba(255, 255, 255, 0.48),
+    inset 0 -5px 0 rgba(20, 74, 12, 0.32),
+    0 clamp(10px, 1.4vw, 15px) 0 #1f7a14,
+    0 clamp(15px, 2.2vw, 24px) clamp(14px, 2.2vw, 28px) rgba(23, 58, 16, 0.3);
+}
+
+.lesson-next:active:not(:disabled) {
+  transform: translateY(clamp(5px, 0.8vw, 9px)) scale(0.98);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -3px 0 rgba(6, 62, 100, 0.3),
+    0 2px 0 #0d6ba0,
+    0 4px 8px rgba(12, 68, 104, 0.24);
+}
+
+.replay-button:active:not(:disabled) {
+  transform: translateY(clamp(5px, 0.8vw, 9px)) scale(0.98);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -3px 0 rgba(20, 74, 12, 0.3),
+    0 2px 0 #1f7a14,
+    0 4px 8px rgba(23, 58, 16, 0.24);
 }
 
 .lesson-next:focus-visible {
@@ -665,6 +1046,26 @@ button {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* The shockwave the confetti is thrown on. One ring of gold light opening out
+   from the middle of the board and fading as it goes - so a right answer is a
+   thing that happens to the whole screen, not only to the card that earned it.
+   It is drawn once per celebration and taken away with the confetti. */
+.celebration-wave {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(46vw, 46svh);
+  aspect-ratio: 1;
+  border: clamp(6px, 1vw, 14px) solid rgba(255, 221, 76, 0.85);
+  border-radius: 50%;
+  box-shadow:
+    0 0 clamp(20px, 3vw, 44px) rgba(255, 214, 51, 0.6),
+    inset 0 0 clamp(20px, 3vw, 44px) rgba(255, 214, 51, 0.45);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.1);
+  animation: celebration-wave 0.92s cubic-bezier(0.16, 0.7, 0.3, 1) both;
 }
 
 .confetti__piece {
@@ -818,12 +1219,13 @@ button {
    ======================================================================== */
 
 .screen--slice-quiz {
-  /* Height drives the card; width follows it so the round melon always fills
-     the frame instead of floating in a letterboxed white box. */
-  --card-h: clamp(200px, 30svh, 355px);
-  --card-w: min(100%, calc(var(--card-h) * 1.18));
-  --card-h-intro: clamp(250px, 40svh, 480px);
-  --card-w-intro: min(100%, calc(var(--card-h-intro) * 1.18));
+  /* BOARD.png is square, so one dimension keeps its frame and cream panel in
+     proportion at every size. The intro is slightly larger before the board
+     glides into its question-column position. */
+  --card-h: clamp(220px, 34svh, 380px);
+  --card-w: var(--card-h);
+  --card-h-intro: clamp(250px, 40svh, 430px);
+  --card-w-intro: var(--card-h-intro);
   --stack-gap: clamp(12px, 3svh, 30px);
 
   width: min(1280px, 100%);
@@ -839,6 +1241,60 @@ button {
   justify-content: flex-start;
 }
 
+/* ------------------------------------------------------- the picnic cloth --
+   A checked cloth laid on the grass under the whole of section 1 - the board
+   hanging over it and the four cards laid out beside it. It gives the level a
+   floor to happen on, so the cards read as things put down on something rather
+   than as pieces floating over a field.
+
+   It is a real gingham rather than a flat chequerboard, which is why there are
+   two stripe layers and not one: white at half strength running both ways over
+   a blue ground gives three tones where the stripes cross, miss, and overlap -
+   which is exactly how the cloth is woven. One square size drives both.
+
+   z-index -1 puts it under everything the board draws. `.page-body` isolates,
+   so it cannot slip behind the page itself and out of sight.
+   ---------------------------------------------------------------------- */
+:is(.screen--slice-quiz, .screen--tank-flow) .page-body::before {
+  --cloth-square: clamp(16px, 2.2vw, 32px);
+
+  position: absolute;
+  z-index: -1;
+  /* Reach beyond the board content on every side. The hanging card and the
+     outside answer cards use the full width of the layout, so an inset cloth
+     made their frames appear to hang over its hem. These capped negative
+     insets keep every card on the cloth while still leaving plenty of grass
+     around it at both laptop and desktop sizes. */
+  inset-block: clamp(-38px, -4svh, -18px);
+  inset-inline: clamp(-48px, -3vw, -18px);
+  border-radius: clamp(20px, 2.6vw, 40px);
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.5) 0 var(--cloth-square),
+      rgba(255, 255, 255, 0) var(--cloth-square) calc(var(--cloth-square) * 2)
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.5) 0 var(--cloth-square),
+      rgba(255, 255, 255, 0) var(--cloth-square) calc(var(--cloth-square) * 2)
+    ),
+    linear-gradient(180deg, #7fb9dd 0%, #6aa9d2 100%);
+  box-shadow:
+    /* a hem, and the cloth sitting on the grass rather than printed on it */
+    inset 0 0 0 clamp(3px, 0.4vw, 6px) rgba(255, 255, 255, 0.62),
+    0 clamp(6px, 0.9vw, 13px) clamp(14px, 2vw, 26px) rgba(46, 78, 30, 0.28);
+  content: "";
+  pointer-events: none;
+}
+
+/* The two source jars sit high when they feed the collector. Give this cloth a
+   slightly deeper top overhang than Level 1's so even their open rims remain
+   over the fabric instead of crossing onto the grass. */
+.screen--tank-flow .page-body::before {
+  inset-block-start: clamp(-64px, -6svh, -42px);
+}
+
 /* Section 1 is the one page whose bar waits: the board is staged before the
    question is asked, and the bar arrives with it rather than ahead of it. It
    stands in the shared header band like every other page's - only the timing
@@ -846,7 +1302,7 @@ button {
 .screen--slice-quiz .progress {
   opacity: 0;
   transform: translateY(-8px);
-  transition: opacity 0.4s ease 1.45s, transform 0.4s ease 1.45s;
+  transition: opacity 0.4s ease 0.55s, transform 0.4s ease 0.55s;
 }
 
 .screen--slice-quiz.is-ready .progress {
@@ -856,32 +1312,28 @@ button {
 
 /* ------------------------------------------------------------ melon card -- */
 
+/* The card is now only the box the board is painted in - the frame, the panel
+   and the shadow are all in the art - so it carries no chrome of its own. What
+   it still owns is where the melon stands and how it arrives. */
 .screen--slice-quiz .picture-card {
   position: absolute;
   z-index: 3;
   top: 30%;
   left: 50%;
-  /* Flex, not grid: a percentage height on the melon then resolves against the
-     card's real height instead of the grid row's intrinsic (square) height,
-     which is what used to push the melon out through the bottom edge. */
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: var(--card-w-intro);
   height: var(--card-h-intro);
-  border: clamp(4px, 0.6vw, 6px) solid var(--ink);
-  border-radius: clamp(24px, 3vw, 38px);
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: clamp(10px, 1.6vw, 20px) clamp(12px, 1.8vw, 22px) 0 var(--shadow);
-  transform: translate(-50%, -50%) scale(1) rotate(0);
-  animation: card-arrive 0.72s cubic-bezier(0.2, 1.2, 0.4, 1) forwards;
+  transform: translate(-50%, -50%);
+  /* Hidden until the controller starts the board reveal. */
+  opacity: 0;
   transition:
     top 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
     width 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
     height 0.9s cubic-bezier(0.2, 0.85, 0.25, 1),
-    border-radius 0.9s ease,
-    box-shadow 0.9s ease,
     transform 0.9s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.screen--slice-quiz.is-dropping .picture-card {
+  opacity: 1;
 }
 
 .screen--slice-quiz.is-ready .picture-card {
@@ -892,17 +1344,48 @@ button {
   top: 0;
   width: var(--card-w);
   height: var(--card-h);
-  border-radius: clamp(20px, 2.4vw, 32px);
-  box-shadow: clamp(8px, 1.1vw, 14px) clamp(10px, 1.3vw, 16px) 0 var(--shadow);
-  transform: translate(-50%, 0) scale(1) rotate(0);
+  transform: translate(-50%, 0);
   animation: none;
 }
 
+/* ------------------------------------------------------ watermelon board --
+   BOARD.png is already the complete square frame and paper panel. It grows
+   softly into place instead of falling, which matches a board resting on the
+   picnic cloth rather than one suspended from vines. */
+
+.screen--slice-quiz .drop-board {
+  position: absolute;
+  inset: 0;
+  background: url("../assets/images/BOARD.png") center / contain no-repeat;
+  transform-origin: 50% 58%;
+}
+
+.screen--slice-quiz.is-dropping .drop-board {
+  animation: board-bloom 0.82s cubic-bezier(0.18, 0.88, 0.28, 1.12) both;
+}
+
+/* Sized and placed by the cream panel, so the melon sits on the board's paper
+   rather than being centred in the card and overlapping the frame. */
 .screen--slice-quiz .watermelon {
-  width: 88%;
-  height: 88%;
+  position: absolute;
+  /* Stated as a corner plus a size, not four insets: an <svg> is a replaced
+     element, so opposing insets do not stretch it - it would fall back to its
+     default size and spill over the frame. */
+  top: 15%;
+  left: 14%;
+  width: 72%;
+  height: 72%;
   overflow: visible;
-  animation: melon-pop 1.1s cubic-bezier(0.25, 0.8, 0.2, 1) 0.15s both;
+  /* The frame reveals first, then the fruit grows onto its paper. */
+  animation: melon-pop 0.78s cubic-bezier(0.25, 0.8, 0.2, 1) 0.18s both;
+}
+
+/* Between questions the frame stays put while only its content changes. */
+.screen--slice-quiz.is-refreshing .watermelon {
+  animation: none;
+  opacity: 0;
+  transform: scale(0.82) rotate(-3deg);
+  transition: opacity 0.24s ease, transform 0.3s ease;
 }
 
 .screen--slice-quiz .spark {
@@ -913,16 +1396,16 @@ button {
 }
 
 .screen--slice-quiz .spark--one {
-  top: 17%;
-  left: 9%;
-  animation: twinkle 1.4s ease 0.55s;
+  top: 18%;
+  left: 12%;
+  animation: twinkle 1.1s ease 0.38s;
 }
 
 .screen--slice-quiz .spark--two {
-  right: 8%;
-  bottom: 18%;
+  right: 11%;
+  bottom: 14%;
   color: #8bd53b;
-  animation: twinkle 1.4s ease 0.8s;
+  animation: twinkle 1.1s ease 0.56s;
 }
 
 /* ------------------------------------------------------------- quiz side -- */
@@ -934,7 +1417,7 @@ button {
   opacity: 0;
   pointer-events: none;
   transform: translateY(35px);
-  transition: opacity 0.55s ease 1.25s, transform 0.65s cubic-bezier(0.2, 0.8, 0.3, 1) 1.25s;
+  transition: opacity 0.55s ease 0.28s, transform 0.65s cubic-bezier(0.2, 0.8, 0.3, 1) 0.28s;
 }
 
 .screen--slice-quiz.is-ready .quiz-content {
@@ -943,47 +1426,9 @@ button {
   transform: translateY(0);
 }
 
-/* The banner is the spoken prompt: it waits here, arrives with the voice
+/* The panel is the spoken prompt: it waits here, arrives with the voice
    track, then folds away when the voice finishes. app.js owns the classes and
-   the --speech / --banner-h values. */
-.screen--slice-quiz .prompt-banner {
-  width: min(850px, 100%);
-  min-height: clamp(52px, 9svh, 86px);
-  gap: clamp(14px, 4vw, 46px);
-  margin: 0 auto clamp(14px, 3svh, 28px);
-  padding: clamp(9px, 1.4svh, 15px) clamp(16px, 2.5vw, 30px);
-  opacity: 0;
-  transform: translateY(-16px) scale(0.94);
-  transition:
-    opacity 0.4s ease,
-    transform 0.5s cubic-bezier(0.2, 1.15, 0.35, 1);
-}
-
-.screen--slice-quiz .prompt-banner.is-speaking {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-/* Fills left to right exactly in step with the clip's currentTime. */
-.screen--slice-quiz .prompt-banner::after {
-  --speech-inset: clamp(10px, 1.4vw, 18px);
-
-  position: absolute;
-  bottom: clamp(5px, 0.9svh, 9px);
-  left: var(--speech-inset);
-  width: calc(var(--speech, 0) * (100% - 2 * var(--speech-inset)));
-  height: clamp(3px, 0.5svh, 5px);
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.82);
-  opacity: 0;
-  content: "";
-  transition: opacity 0.25s ease;
-}
-
-.screen--slice-quiz .prompt-banner.is-speaking::after {
-  opacity: 0.85;
-}
-
+   the --banner-h value. */
 /* Pins the measured height so the collapse below has a value to animate from. */
 .screen--slice-quiz .prompt-banner.is-collapsing {
   max-height: var(--banner-h);
@@ -991,24 +1436,17 @@ button {
 }
 
 .screen--slice-quiz .prompt-banner.is-spoken {
-  max-height: 0;
-  min-height: 0;
-  margin-bottom: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-top-width: 0;
-  border-bottom-width: 0;
+  /* Read, so it goes - but it keeps its box. Collapsing the panel to
+     nothing used to hand its height back to the board, which pulled the
+     whole page up the moment the child stopped reading. Fading in place
+     costs a band of empty sky and buys a board that stays where it was
+     put. */
   opacity: 0;
   transform: translateY(-12px) scale(0.97);
   pointer-events: none;
   transition:
     opacity 0.3s ease,
-    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1),
-    max-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    min-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    margin-bottom 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    padding 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    border-width 0.46s cubic-bezier(0.4, 0, 0.6, 1);
+    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1);
 }
 
 /* ----------------------------------------------------------- answer row -- */
@@ -1042,149 +1480,80 @@ button {
   pointer-events: none;
 }
 
+/* Section 1's four choices are the shared fraction card - see
+   css/fraction-card.css, which owns how the card looks and how it behaves under
+   a finger. Nothing about the frame, the cream, the sparkles or the numerals is
+   repeated here.
+
+   What is left is only what makes a card an answer in this game: how big it is
+   in this board's grid, how it deals itself in, and what a verdict does to it.
+   The component's own `is-correct` and `is-wrong` states are the verdicts, so
+   they are not restated either - app.js sets exactly those class names. */
 .screen--slice-quiz .answer {
-  --accent: #20bdd4;
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: clamp(84px, 15svh, 158px);
-  place-items: center;
-  padding: clamp(8px, 1.2svh, 12px) clamp(10px, 1.6vw, 20px) clamp(12px, 1.8svh, 18px);
-  border: clamp(4px, 0.55vw, 5px) solid var(--ink);
-  border-radius: clamp(18px, 2.4vw, 28px);
-  color: var(--ink);
-  background: linear-gradient(155deg, #ffffff 0%, #fbfbfb 100%);
-  box-shadow:
-    0 clamp(8px, 1.1vw, 12px) 0 var(--accent),
-    clamp(8px, 1.1vw, 12px) clamp(12px, 1.7vw, 18px) 0 rgba(79, 151, 194, 0.18);
-  cursor: pointer;
-  outline: none;
-  transform: translateY(0);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.25s ease;
+  width: 100%;
+  max-width: clamp(124px, 15vw, 216px);
+  justify-self: center;
+  /* The bamboo card's own ratio, so the picture below is never stretched. */
+  aspect-ratio: 952 / 1384;
 }
 
-.screen--slice-quiz .answer--pink { --accent: #ff5266; }
-.screen--slice-quiz .answer--green { --accent: #80d82b; }
-.screen--slice-quiz .answer--purple { --accent: #a95bea; }
+/* ------------------------------------------------- the card, as bamboo --
+   Section 1 keeps the component's structure and its behaviour but takes its
+   frame from the art instead of drawing one. Measured off option-card.png
+   (1024 x 1536):
 
-/* Opening a level deals the four options out one after another instead of
-   swapping them in place, so a new question reads as a fresh set of choices.
-   `:where` keeps this at .answer specificity so the answered-state animations
-   below still win, and `backwards` (not `both`) releases opacity when the
-   entrance ends - otherwise the dimming of the unpicked options is overridden. */
-:where(.screen--slice-quiz.is-ready) .answer {
-  animation: answer-deal 0.72s cubic-bezier(0.2, 0.85, 0.3, 1) calc(1.32s + var(--i, 0) * 0.13s) backwards;
+     frame       x 36..988   y 72..1456  (952 x 1384)
+     parchment   x 117..908  y 153..1378
+
+   So the frame element carries the picture, scaled until the card's 952 fills
+   its width (1024/952 = 107.56%), and the face is moved onto the parchment and
+   stripped of everything the drawn card painted - its own rings, its gradient
+   and its sparkles, all of which the picture already has.
+   ---------------------------------------------------------------------- */
+.screen--slice-quiz .answer .fraction-card__frame {
+  position: relative;
+  padding: 0;
+  border-radius: 0;
+  background: url("../assets/images/option-card.png") 50% 47.34% / 107.56% auto no-repeat;
+  box-shadow: none;
+}
+
+.screen--slice-quiz .answer .fraction-card__face {
+  position: absolute;
+  top: 5.85%;
+  left: 8.51%;
+  width: 83.09%;
+  height: 88.51%;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Both belong to the drawn card: the picture has its own lip and its own
+   flecks, and a second set on top of them reads as a printing error. */
+.screen--slice-quiz .answer .fraction-card__face::before,
+.screen--slice-quiz .answer .sparkles {
+  display: none;
+}
+
+/* No frame to light up, so reaching for a card glows the picture instead. */
+.screen--slice-quiz .answer:hover:not(:disabled) .fraction-card__frame,
+.screen--slice-quiz .answer:focus-visible:not(:disabled) .fraction-card__frame {
+  box-shadow: none;
 }
 
 .screen--slice-quiz .answer:hover:not(:disabled),
 .screen--slice-quiz .answer:focus-visible:not(:disabled) {
-  transform: translateY(-7px);
-  box-shadow:
-    0 clamp(12px, 1.6vw, 17px) 0 var(--accent),
-    clamp(8px, 1.1vw, 12px) clamp(15px, 2.1vw, 22px) 0 rgba(79, 151, 194, 0.2);
+  filter:
+    drop-shadow(0 0 clamp(9px, 1.4vw, 18px) rgba(255, 221, 76, 0.95))
+    drop-shadow(0 0 clamp(20px, 3.2vw, 42px) rgba(255, 186, 40, 0.7));
 }
-
-.screen--slice-quiz .answer:focus-visible {
-  outline: 5px solid rgba(26, 145, 230, 0.28);
-  outline-offset: 5px;
-}
-
-.screen--slice-quiz .answer:active:not(:disabled) {
-  transform: translateY(7px);
-  box-shadow:
-    0 5px 0 var(--accent),
-    8px 10px 0 rgba(79, 151, 194, 0.15);
-}
-
-/* The numerals on the option cards are display type, not reading text, so
-   they take the title face - and its single weight, rather than a faked bold. */
-.screen--slice-quiz .fraction {
-  display: grid;
-  width: clamp(48px, min(6vw, 9svh), 92px);
-  grid-template-rows: 1fr 6px 1fr;
-  align-items: center;
-  justify-items: stretch;
-  font-family: var(--font-display);
-  font-size: clamp(30px, min(5vw, 7.5svh), 67px);
-  font-weight: 400;
-  line-height: 0.8;
-}
-
-.screen--slice-quiz .fraction::before {
-  grid-row: 2;
-  width: 100%;
-  height: 6px;
-  border-radius: 99px;
-  background: currentColor;
-  content: "";
-}
-
-.screen--slice-quiz .fraction__top,
-.screen--slice-quiz .fraction__bottom {
-  text-align: center;
-}
-
-.screen--slice-quiz .fraction__top {
-  grid-row: 1;
-  padding-bottom: 8px;
-}
-
-.screen--slice-quiz .fraction__bottom {
-  grid-row: 3;
-  padding-top: 8px;
-}
-
-.screen--slice-quiz .answer__icon {
-  position: absolute;
-  top: clamp(7px, 1vw, 12px);
-  right: clamp(8px, 1.1vw, 14px);
-  display: grid;
-  width: clamp(22px, 2.6vw, 30px);
-  height: clamp(22px, 2.6vw, 30px);
-  place-items: center;
-  border-radius: 50%;
-  color: white;
-  font-size: clamp(15px, 1.8vw, 21px);
-  font-weight: 700;
-  opacity: 0;
-  transform: scale(0);
-  transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
-}
-
-.screen--slice-quiz .answer.is-correct {
-  --accent: #18d6a0;
-  color: #18d6a0;
-  border-color: #18d6a0;
-  background: color-mix(in srgb, #18d6a0 13%, #fff);
-  animation: correct-bounce 0.6s ease;
-}
-
-.screen--slice-quiz .answer.is-correct .answer__icon {
-  background: #18d6a0;
-  opacity: 1;
-  transform: scale(1);
-}
-
-.screen--slice-quiz .answer.is-correct .answer__icon::before {
-  content: "\2713";
-}
-
-.screen--slice-quiz .answer.is-wrong {
-  --accent: #ff6a58;
-  color: #ff6a58;
-  border-color: #ff6a58;
-  background: color-mix(in srgb, #ff6a58 12%, #fff);
-  animation: wrong-shake 0.46s ease;
-}
-
-.screen--slice-quiz .answer.is-wrong .answer__icon {
-  background: #ff6a58;
-  opacity: 1;
-  transform: scale(1);
-}
-
-.screen--slice-quiz .answer.is-wrong .answer__icon::before {
-  content: "\00d7";
+/* Opening a level deals the four options out one after another instead of
+   swapping them in place, so a new question reads as a fresh set of choices.
+   `:where` keeps this at `.answer` specificity, so the component's own verdict
+   animations still win the `animation` property when a card is answered. */
+:where(.screen--slice-quiz.is-ready) .answer {
+  animation: answer-deal 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1) calc(0.2s + var(--i) * 0.09s) backwards;
 }
 
 .screen--slice-quiz .answer.is-dimmed {
@@ -1203,17 +1572,19 @@ button {
   pointer-events: none;
 }
 
+/* The verdict is shown in the instruction panel now - see the panel's verdict
+   block in section 6. This is what is left of the line that used to carry it:
+   an announcement for a screen reader, kept in the flow of the page and out of
+   the sight of everyone else, so the two are never saying it twice over. */
 .screen--slice-quiz .feedback {
-  min-height: clamp(20px, 3.2svh, 32px);
-  margin: clamp(10px, 2.2svh, 26px) 0 0;
-  color: #2a7298;
-  text-align: center;
-  font-size: clamp(20px, min(5vw, 4svh), 27px);
-  font-weight: 700;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
-
-.screen--slice-quiz .feedback.is-success { color: #18d6a0; }
-.screen--slice-quiz .feedback.is-error { color: #ff6a58; }
 
 /* --------------------------------------------------------- answer states --
    A wrong answer becomes a short visual lesson. A correct answer becomes a
@@ -1257,17 +1628,18 @@ button {
 .screen--slice-quiz.is-transitioning .picture-card,
 .screen--slice-quiz.is-explaining .picture-card {
   z-index: 7;
-  box-shadow:
-    clamp(12px, 1.8vw, 22px) clamp(16px, 2.2vw, 28px) 0 var(--shadow),
-    0 24px 50px rgba(32, 126, 173, 0.2);
 }
 
 .screen--slice-quiz.is-explaining .watermelon {
   animation: melon-focus 0.85s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
+/* Every piece has been counted off the melon and onto the trays, so what is
+   left on the board is the melon they came from. It fades rather than goes:
+   taking it away entirely leaves the board hanging there empty, which reads as
+   something having broken rather than as a step of the lesson. */
 .screen--slice-quiz .watermelon.is-cleared {
-  opacity: 0;
+  opacity: 0.22;
   transition: opacity 0.42s ease;
 }
 
@@ -1277,11 +1649,26 @@ button {
 
 /* -------------------------------------------------------- counting lesson -- */
 
+/* The count is a lesson, so it is given a board of its own to happen on rather
+   than being laid straight onto the park - and it is the same board the melon
+   hangs on: a wooden frame around a sheet of cream paper. The pieces are
+   counted onto shelves cut from the same paper, and the only cool colour on it
+   is the fraction bar, which is the one thing being built.
+   ---------------------------------------------------------------------- */
 .screen--slice-quiz .fraction-lesson {
   position: relative;
   width: 100%;
   margin-top: calc(var(--card-h) + var(--stack-gap));
-  padding: clamp(14px, 2.3vw, 28px);
+  padding: clamp(16px, 2.4vw, 30px);
+  /* Frame, then the lighter lip the board art has inside its frame, then paper. */
+  border: clamp(7px, 1.1vw, 15px) solid var(--board-wood);
+  border-radius: clamp(20px, 2.4vw, 34px);
+  background: linear-gradient(180deg, var(--board-paper) 0%, var(--board-paper-deep) 100%);
+  box-shadow:
+    /* the grain and the shading that make the frame a piece of wood */
+    inset 0 0 0 clamp(2px, 0.28vw, 4px) rgba(255, 226, 172, 0.65),
+    0 0 0 clamp(2px, 0.3vw, 4px) var(--board-edge),
+    0 clamp(7px, 0.9vw, 13px) clamp(12px, 1.5vw, 22px) rgba(72, 42, 12, 0.26);
   opacity: 0;
 }
 
@@ -1297,17 +1684,34 @@ button {
 }
 
 .screen--slice-quiz .lesson-heading {
-  margin-bottom: clamp(10px, 1.8svh, 18px);
-  text-align: center;
+  display: flex;
+  justify-content: center;
+  margin-bottom: clamp(12px, 2svh, 20px);
 }
 
+/* The same capsule as the instruction panel, one size down: what the child is
+   being asked is asked the same way wherever it appears. */
 .screen--slice-quiz .lesson-heading h2 {
   margin: 0;
-  color: #153b50;
-  font-family: var(--font-display);
-  font-size: clamp(20px, min(2.2vw, 4svh), 34px);
-  font-weight: 400;
-  line-height: 1.05;
+  padding: clamp(7px, 1.1svh, 12px) clamp(16px, 2.2vw, 32px);
+  border: clamp(2px, 0.3vw, 4px) solid var(--panel-edge);
+  border-radius: 999px;
+  color: white;
+  background: linear-gradient(
+    180deg,
+    var(--panel-lit) 0%,
+    var(--panel-face) 46%,
+    var(--panel-deep) 100%
+  );
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -3px 0 rgba(4, 42, 92, 0.3),
+    0 clamp(4px, 0.5vw, 7px) clamp(7px, 0.9vw, 13px) rgba(9, 46, 92, 0.26);
+  font-family: var(--font-text);
+  font-size: clamp(16px, min(1.9vw, 3.4svh), 30px);
+  font-weight: 800;
+  line-height: 1.15;
+  text-shadow: 0 2px 0 rgba(6, 40, 86, 0.4);
 }
 
 .screen--slice-quiz .lesson-step {
@@ -1328,9 +1732,17 @@ button {
   align-items: end;
   justify-content: center;
   gap: var(--tray-gap);
-  padding: clamp(5px, 0.9vw, 11px);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(231, 247, 255, 0.45), rgba(217, 241, 252, 0.85));
+  padding: clamp(7px, 1.1vw, 14px) clamp(8px, 1.2vw, 16px);
+  /* A shelf with a real edge, not a wash: the pieces are being counted onto it,
+     so it has to look like somewhere they can be put. Cut from the board's own
+     paper, pressed into it rather than laid on top. */
+  border: clamp(2px, 0.26vw, 3px) solid rgba(154, 111, 48, 0.34);
+  border-radius: clamp(14px, 1.6vw, 22px);
+  background: linear-gradient(180deg, #fff8e6 0%, #f0dfb8 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -3px 0 rgba(133, 92, 37, 0.16),
+    0 2px 5px rgba(96, 62, 20, 0.12);
 }
 
 .screen--slice-quiz .lesson-slice {
@@ -1360,12 +1772,15 @@ button {
   transform: translateY(0) scale(1);
 }
 
+/* The fraction bar itself, drawn between the two shelves - so what the child is
+   building is legible as a fraction before the card on the right says it. */
 .screen--slice-quiz .lesson-divider {
   width: 86%;
-  height: 3px;
-  margin: clamp(7px, 1.1svh, 12px) auto;
+  height: clamp(5px, 0.55vw, 8px);
+  margin: clamp(9px, 1.4svh, 15px) auto;
   border-radius: 99px;
-  background: repeating-linear-gradient(90deg, #baddea 0 14px, transparent 14px 22px);
+  background: linear-gradient(90deg, var(--panel-lit), var(--panel-face));
+  box-shadow: 0 2px 0 rgba(6, 40, 86, 0.16);
   opacity: 0;
 }
 
@@ -1373,21 +1788,38 @@ button {
   animation: divider-draw 0.55s ease forwards;
 }
 
+/* What the count adds up to. It is the same bamboo card the four choices are
+   printed on - the fraction being built here is the fraction the child will go
+   back and pick, so it is built on the card they will pick it from. */
 .screen--slice-quiz .lesson-fraction-card {
+  position: relative;
   display: grid;
-  width: clamp(108px, 11vw, 136px);
-  height: clamp(122px, 13vw, 150px);
+  width: clamp(104px, 10.4vw, 152px);
+  height: auto;
+  aspect-ratio: 952 / 1384;
   grid-template-rows: 1fr auto 1fr;
   align-self: center;
   place-items: center;
+  align-content: center;
+  /* No padding to hold the fraction off the bamboo, and deliberately so. This
+     card is positioned absolutely in the side-by-side layout, and a percentage
+     padding on an absolutely positioned box resolves against its containing
+     block's width - the whole lesson board - not its own. That made the inset
+     four times what it should have been, left a content box narrower than the
+     digits standing in it, and pushed them off centre as they overflowed.
+
+     Centring alone does the job: the parchment is centred in the frame, so
+     anything centred in the card is centred on the paper. */
+  padding: 0;
   margin-top: clamp(18px, 3svh, 30px);
-  border: clamp(4px, 0.45vw, 6px) solid var(--ink);
-  border-radius: clamp(22px, 2.2vw, 30px);
-  color: var(--ink);
-  background: linear-gradient(155deg, #fff 0%, #fbfbfb 100%);
-  box-shadow:
-    0 clamp(12px, 1.4vw, 17px) 0 #ff5266,
-    clamp(8px, 1vw, 12px) clamp(17px, 2vw, 23px) 0 rgba(79, 151, 194, 0.18);
+  border: 0;
+  /* The same brown the option cards are written in - this is the fraction those
+     cards are asking for. */
+  color: #7a3f10;
+  background: url("../assets/images/option-card.png") 50% 47.34% / 107.56% auto no-repeat;
+  box-shadow: none;
+  /* The state `fraction-card-in` grows the card out of, once the count has
+     given it both its numbers. */
   opacity: 0;
   scale: 0.58;
 }
@@ -1397,7 +1829,7 @@ button {
 .screen--slice-quiz .lesson-fraction-card__top,
 .screen--slice-quiz .lesson-fraction-card__bottom {
   font-family: var(--font-display);
-  font-size: clamp(39px, min(4vw, 7svh), 58px);
+  font-size: clamp(40px, min(4.6vw, 7.8svh), 68px);
   font-weight: 400;
   line-height: 0.8;
   opacity: 0;
@@ -1406,17 +1838,17 @@ button {
 
 .screen--slice-quiz .lesson-fraction-card__top {
   align-self: end;
-  padding-bottom: 8px;
+  padding-bottom: clamp(4px, 0.5vw, 8px);
 }
 
 .screen--slice-quiz .lesson-fraction-card__bottom {
   align-self: start;
-  padding-top: 8px;
+  padding-top: clamp(4px, 0.5vw, 8px);
 }
 
 .screen--slice-quiz .lesson-fraction-card__line {
-  width: 58%;
-  height: clamp(4px, 0.45vw, 6px);
+  width: 62%;
+  height: clamp(5px, 0.6vw, 9px);
   border-radius: 99px;
   background: currentColor;
   opacity: 0;
@@ -1457,88 +1889,129 @@ button {
    section 5 for the row grid and section 6 for the strips. All this page sets
    is how wide the whole of it is allowed to get. */
 .screen--picture-quiz {
+  --target-board-w: clamp(150px, 17.5vw, 216px);
+  --target-board-h: clamp(153px, 17.81vw, 220px);
   width: min(1080px, 100%);
 }
 
+/* Once the instruction folds into the hanging target, the target is taller
+   than the shared prompt capsule. Reserve its full height here so the picture
+   options always begin below the hoop instead of sliding underneath it. */
+.screen--picture-quiz .page-prompt {
+  min-height: calc(var(--target-board-h) + var(--chrome-gap) * 2);
+}
+
 /* Section 2's prompt behaves as section 1's does: it waits off-screen, arrives
-   with the voice, and fills a bar in step with the clip. What it cannot do is
-   fold away - the fraction it carries is the whole question - so when the
-   sentence has been read the panel dissolves instead, leaving the fraction by
-   itself at the top of the screen with no border, no background, nothing. */
+   with the voice, and fills a bar in step with the clip. Once the sentence has
+   been read, it folds into a compact quest card around the target fraction. */
+/* This page's panel does not leave when it has been read - it folds into the
+   little card below, keeping the fraction - so on top of the shared entrance it
+   has to be able to animate its own shape. */
 .screen--picture-quiz .prompt-banner {
-  width: min(930px, 100%);
-  min-height: clamp(62px, 10svh, 86px);
-  gap: clamp(18px, 3vw, 38px);
-  padding: 10px clamp(18px, 3vw, 32px);
-  border-radius: clamp(19px, 2vw, 25px);
-  opacity: 0;
-  transform: translateY(-16px) scale(0.94);
   transition:
-    opacity 0.4s ease,
-    transform 0.5s cubic-bezier(0.2, 1.15, 0.35, 1),
+    opacity 0.28s ease-out,
+    transform 0.3s ease-out,
     background 0.46s ease,
     border-color 0.46s ease,
     box-shadow 0.46s ease,
+    width 0.46s cubic-bezier(0.2, 1.15, 0.35, 1),
     min-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
     padding 0.46s cubic-bezier(0.4, 0, 0.6, 1),
     gap 0.4s ease;
 }
 
-.screen--picture-quiz .prompt-banner.is-speaking {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-/* Fills left to right exactly in step with the clip's currentTime. */
+/* Waits empty while the sentence is being read; the spoken state below is what
+   paints it, as the coloured foot of the folded card. */
 .screen--picture-quiz .prompt-banner::after {
-  --speech-inset: clamp(10px, 1.4vw, 18px);
-
   position: absolute;
-  bottom: clamp(5px, 0.9svh, 9px);
-  left: var(--speech-inset);
-  width: calc(var(--speech, 0) * (100% - 2 * var(--speech-inset)));
-  height: clamp(3px, 0.5svh, 5px);
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.82);
   opacity: 0;
   content: "";
   transition: opacity 0.25s ease;
 }
 
-.screen--picture-quiz .prompt-banner.is-speaking::after {
-  opacity: 0.85;
-}
+/* Spoken: the long prompt folds into a playful card instead of leaving the
+   fraction floating by itself. The raised tab gives the child a short visual
+   instruction while the coloured foot echoes the game's progress palette. */
+/* Said, so the question becomes the reminder: the panel folds into the same
+   hanging board the melon is shown on in section 1, with the fraction being
+   hunted for on its paper. It is the board the child already reads fractions
+   off, so what they have to keep in mind is kept where they keep it - and it
+   drops in rather than fading, so the change is seen to happen.
 
-/* Spoken: the panel fades out from under its own contents. The gradient keeps
-   its shape and loses its alpha so it can actually animate. */
+   The crop is the board's own, as in section 1: image x 132..1122, y 321..1170
+   of a 1254 square, scaled until the board's 990 fills the width. */
 .screen--picture-quiz .prompt-banner.is-spoken {
+  /* The hoop the fraction hangs in for the rest of the level. Measured off
+     TARGET.png (1236 x 1273):
+
+       hoop    x 60..1188  y 0..1148  (1129 x 1149)
+       paper   x 220..1031 y 287..1070
+
+     The box is the hoop's ratio, the background is scaled until the hoop's 1129
+     fills the box width (1236/1129 = 109.48%), and the horizontal offset brings
+     image column 60 to the box's left edge. There is no vertical offset: the
+     art's own ropes run right to the top of the picture, which is what the
+     cords below carry on from. */
+  /* Out of the row's flow. The hoop is taller than the panel it replaces, and
+     left in the flow it stretches this page's prompt row to half again what
+     every other page reserves - which drops the board below where it sits
+     everywhere else. Hung instead, the row keeps the same depth on all four
+     pages, and a sign hanging over the board is what this is meant to look like
+     anyway. `left: 0; right: 0` with auto margins centres it without spending
+     the transform, which the drop animation needs. */
+  position: absolute;
+  /* Lift the hoop into the hanging space. Its full height is still reserved by
+     `.page-prompt`, so this creates more clearance above the option cards
+     without pulling the options upward. */
+  top: clamp(-88px, -5vw, -60px);
+  right: 0;
+  left: 0;
+  width: var(--target-board-w);
+  height: auto;
+  margin: 0 auto;
   min-height: 0;
+  aspect-ratio: 1129 / 1149;
+  border: 0;
+  background: url("../assets/images/TARGET.png") 56.07% 0 / 109.48% auto no-repeat;
+  box-shadow: none;
+  transform-origin: 50% 0;
+  /* `linear`, with the shape of the fall carried by the keyframes themselves -
+     a springy easing on top of stops that already overshoot compounds the two
+     and the board judders instead of swinging.
+
+     And no transition: the panel is a wide blue capsule a frame earlier, and
+     letting width, padding and background ease into a board while the board is
+     also falling gives two movements at once. The animation opens at opacity 0,
+     so the change of shape happens out of sight and only the drop is seen. */
+  transition: none;
+  animation: hint-board-drop 0.92s linear both;
   padding: 0;
   gap: 0;
-  border-color: rgba(17, 24, 32, 0);
-  background: linear-gradient(180deg, rgba(53, 188, 250, 0) 0%, rgba(32, 164, 238, 0) 100%);
-  box-shadow: 10px 12px 0 rgba(76, 157, 205, 0);
+  border-radius: 0;
   opacity: 1;
-  transform: translateY(0) scale(1);
+  /* So the fraction standing on the board is sized against the board. */
+  container-type: inline-size;
 }
 
-/* The sentence has been said, so it goes; the rays go with it. Collapsing the
-   type rather than hiding it keeps the fraction sliding to the centre instead
-   of jumping there. */
-.screen--picture-quiz .prompt-sentence,
-.screen--picture-quiz .prompt-rays {
-  transition: opacity 0.28s ease, font-size 0.44s cubic-bezier(0.4, 0, 0.6, 1);
+/* The board carries its own tab and its own foot in the art, so the two the
+   plain card used to draw are gone. */
+/* Whatever the word-by-word reveal reached before the sentence ended, the
+   fraction left standing in the hoop is shown. It is wrapped in a `.prompt-word`
+   like every other word - and a word that was never reached is still at opacity
+   zero, which would leave the hoop hanging there empty. */
+.screen--picture-quiz .prompt-banner.is-spoken .prompt-word {
+  opacity: 1;
+  transform: none;
 }
-
 .screen--picture-quiz .prompt-banner.is-spoken .prompt-sentence,
 .screen--picture-quiz .prompt-banner.is-spoken .prompt-rays {
   opacity: 0;
   font-size: 0;
 }
 
-/* Nothing left beside the fraction, so nothing to keep a gap from. */
+/* The card keeps only the fraction once the spoken sentence folds away. */
 .screen--picture-quiz .prompt-banner.is-spoken .prompt-title {
-  gap: 0;
+  gap: 2px;
 }
 
 .screen--picture-quiz .prompt-title {
@@ -1546,26 +2019,28 @@ button {
   align-items: center;
   justify-content: center;
   gap: 9px;
-  font-size: clamp(23px, min(3vw, 4.8svh), 42px);
 }
 
 .screen--picture-quiz .prompt-rays {
   flex: 0 0 auto;
-  font-size: clamp(22px, 2.5vw, 34px);
 }
 
 /* The fraction the child is hunting for, drawn small inside the sentence. It
    is inked from the start rather than tinted, so growing out of the sentence
    is a change of size only - the same fraction, never a different colour. */
+/* The fraction the child is hunting for, set into the sentence. White and as
+   tall as the words around it - it is the one part of the instruction that has
+   to be read exactly, so it is the last thing on the panel that should be
+   smaller or quieter than the rest. */
 .screen--picture-quiz .target-fraction {
   display: inline-grid;
-  width: 36px;
-  grid-template-rows: 1fr 3px 1fr;
-  color: var(--ink);
+  width: 0.62em;
+  grid-template-rows: 1fr 0.07em 1fr;
+  color: white;
   font-family: var(--font-display);
-  font-size: 0.72em;
-  line-height: 0.8;
-  text-shadow: none;
+  font-size: 1.05em;
+  line-height: 0.82;
+  text-shadow: 0 2px 0 rgba(6, 40, 86, 0.42);
   transition:
     width 0.46s cubic-bezier(0.2, 1.15, 0.35, 1),
     font-size 0.46s cubic-bezier(0.2, 1.15, 0.35, 1);
@@ -1573,17 +2048,64 @@ button {
 
 /* On its own now, so it can be as big as the question deserves. */
 .screen--picture-quiz .prompt-banner.is-spoken .target-fraction {
-  width: clamp(52px, 6vw, 84px);
-  grid-template-rows: 1fr 5px 1fr;
-  font-size: clamp(40px, min(5.4vw, 7.6svh), 72px);
+  /* Folded onto the pale card, so it goes back to ink - white on white would
+     take the fraction away at the moment it is all that is left. */
+  /* Standing on the board's paper now, so it is written in the same wood brown
+     the option cards use, and sized against the board rather than the viewport. */
+  color: #8b4306;
+  text-shadow: none;
+  width: 22cqw;
+  place-items: center;
+  justify-self: center;
+  grid-template-rows: 1fr 3cqw 1fr;
+  font-size: 27cqw;
+  text-align: center;
+  /* TARGET.png spends its upper area on the hanging cords, so the cream
+     circle's visual centre sits below the centre of the image box. Centre the
+     fraction on that painted circle, not on the transparent image bounds. */
+  translate: 0 9.25cqw;
+  filter: none;
 }
 
 .screen--picture-quiz .prompt-banner.is-spoken .target-fraction > span:nth-child(2) {
-  height: 5px;
+  width: 100%;
+  height: 3.4cqw;
+  background: currentColor;
 }
 
+/* The board hangs, so it is hung. Two cords from its hooks running off the top
+   of the screen, the same rope the melon's board hangs by in section 1 - a
+   board with vine stubs at its corners and nothing above them reads as having
+   been cut out of somewhere rather than lowered into place. */
+.screen--picture-quiz .prompt-banner.is-spoken::before,
+.screen--picture-quiz .prompt-banner.is-spoken::after {
+  position: absolute;
+  bottom: 100%;
+  width: max(6px, 3.99%);
+  height: 120vh;
+  border-radius: 99px;
+  background: repeating-linear-gradient(
+    -72deg,
+    #3d8a27 0 4px,
+    #6fc23c 4px 9px,
+    #52a831 9px 13px
+  );
+  box-shadow:
+    inset -2px 0 0 rgba(20, 62, 14, 0.3),
+    inset 2px 0 0 rgba(255, 255, 255, 0.2);
+  content: "";
+  opacity: 1;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* The hooks in the art, as a share of the board's width - the same two the
+   melon's board hangs from. */
+.screen--picture-quiz .prompt-banner.is-spoken::before { left: 22.63%; }
+.screen--picture-quiz .prompt-banner.is-spoken::after { left: 77.68%; }
+
 .screen--picture-quiz .target-fraction > span:nth-child(2) {
-  height: 3px;
+  height: 0.07em;
   border-radius: 99px;
   background: currentColor;
 }
@@ -1598,7 +2120,12 @@ button {
      cards around them shrink. What the trim buys is gutter: the accent bar and
      the drop shadow both hang outside the card, and with the old gaps they ran
      straight into the neighbour, so four cards read as one block. */
-  --card-size: clamp(140px, min(39vw, 33.6svh), 302px);
+  /* The token is the width of a column, and the frame's ratio turns it into the
+     height. It is sized from the height the board has: two rows plus the gap
+     between them fill it, so the four frames cover the board instead of sitting
+     as a small block in the middle of it. A row is a card's width over 1.588,
+     so 40svh across is close to 25svh down. */
+  --card-size: clamp(190px, min(43vw, 40svh), 430px);
   display: grid;
   grid-template-columns: repeat(2, var(--card-size));
   justify-content: center;
@@ -1630,22 +2157,27 @@ button {
   pointer-events: none;
 }
 
+/* Section 2's pictures stand in wooden frames, cut out of option-2.png the way
+   section 1's fractions are cut out of their bamboo. Measured off that file
+   (1536 x 1024):
+
+     frame       x 33..1500  y 48..972   (1467 x 924)
+     parchment   x 127..1391 y 162..860
+
+   The box is the frame's ratio, the background is scaled until the frame's 1467
+   fills the box width (1536/1467 = 104.7%), and the two positions are the
+   offsets that bring image column 33 and row 48 to the box's top-left corner.
+   The picture is then placed on the parchment by the same measurements. */
 .screen--picture-quiz .object-card {
   --accent: #20bdd4;
   position: relative;
-  display: grid;
+  display: block;
   min-width: 0;
-  aspect-ratio: 1 / 1;
-  grid-template-rows: minmax(0, 1fr);
-  align-items: center;
-  padding: clamp(5px, 0.7svh, 7px) clamp(6px, 0.8vw, 9px);
-  border: clamp(4px, 0.48vw, 5px) solid var(--ink);
-  border-radius: clamp(21px, 2.4vw, 29px);
+  aspect-ratio: 1467 / 924;
+  padding: 0;
+  border: 0;
   color: var(--ink);
-  background: linear-gradient(155deg, #fff 0%, #fbfbfb 100%);
-  box-shadow:
-    0 clamp(9px, 1.1vw, 12px) 0 var(--accent),
-    clamp(8px, 1vw, 12px) clamp(14px, 1.6vw, 18px) 0 rgba(79, 151, 194, 0.18);
+  background: url("../assets/images/option-2.png") 47.85% 47.98% / 104.7% auto no-repeat;
   cursor: pointer;
   outline: none;
   transform: translateY(0);
@@ -1663,30 +2195,36 @@ button {
 .screen--picture-quiz .object-card--green { --accent: #80d82b; }
 .screen--picture-quiz .object-card--purple { --accent: #a95bea; }
 
+/* Reaching for a frame lights it up, the way section 1's cards do - there is no
+   border to thicken and no foot to raise on a card that is a picture. */
 .screen--picture-quiz .object-card:hover:not(:disabled),
 .screen--picture-quiz .object-card:focus-visible:not(:disabled) {
-  transform: translateY(-6px);
-  box-shadow:
-    0 clamp(14px, 1.5vw, 17px) 0 var(--accent),
-    12px 21px 0 rgba(79, 151, 194, 0.2);
+  transform: translateY(-8px) scale(1.04);
+  filter:
+    drop-shadow(0 0 clamp(9px, 1.4vw, 18px) rgba(255, 221, 76, 0.95))
+    drop-shadow(0 0 clamp(20px, 3.2vw, 42px) rgba(255, 186, 40, 0.7));
 }
 
 .screen--picture-quiz .object-card:focus-visible {
-  outline: 5px solid rgba(26, 145, 230, 0.28);
-  outline-offset: 5px;
+  outline: none;
 }
 
 .screen--picture-quiz .object-card:active:not(:disabled) {
-  transform: translateY(6px);
+  transform: translateY(-2px) scale(1.01);
 }
 
 .screen--picture-quiz .object-card:disabled {
   cursor: default;
 }
 
+/* The picture, standing on the frame's parchment. */
 .screen--picture-quiz .object-card__art {
+  position: absolute;
+  top: 12.34%;
+  left: 6.41%;
   display: grid;
-  min-height: 0;
+  width: 86.16%;
+  height: 75.54%;
   place-items: center;
   overflow: hidden;
 }
@@ -1746,8 +2284,6 @@ button {
    the card is seen to be answered before it dims. */
 .screen--picture-quiz .object-card.is-correct {
   --accent: #26c36a;
-  border-color: #168e4c;
-  background: linear-gradient(155deg, #fff, #effff5);
   opacity: 0.3;
   cursor: default;
   animation: correct-pop 0.62s ease;
@@ -1765,19 +2301,8 @@ button {
 
 .screen--picture-quiz .object-card.is-wrong {
   --accent: #fa6570;
-  border-color: #df3f4f;
-  background: linear-gradient(155deg, #fff, #fff0f2);
+  filter: drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(250, 101, 112, 0.9));
   animation: card-shake 0.5s ease;
-}
-
-.screen--picture-quiz .object-card.is-wrong .object-card__status {
-  background: var(--red);
-  opacity: 1;
-  transform: scale(1);
-}
-
-.screen--picture-quiz .object-card.is-wrong .object-card__status::before {
-  content: "\00d7";
 }
 
 /* The level is won, so the board is cleared down to the answer: the pictures
@@ -1942,7 +2467,9 @@ button {
    section 5 for the row grid and section 6 for the strips. All this page sets
    is how wide the whole of it is allowed to get. */
 .screen--pair-quiz {
-  width: min(1080px, 100%);
+  /* Wider than the other boards. This one lays six cards out three across, and
+     at the old width they sat as a small block in the middle of a lot of sky. */
+  width: min(1440px, 100%);
 }
 
 /* -------------------------------------------------------- prompt banner --
@@ -1952,44 +2479,6 @@ button {
    over as it goes. What is left behind is the board, and the board recentres
    into the room the banner gives back.
    ======================================================================== */
-
-.screen--pair-quiz .prompt-banner {
-  width: min(930px, 100%);
-  min-height: clamp(58px, 9svh, 80px);
-  gap: clamp(14px, 2.4vw, 30px);
-  padding: 10px clamp(18px, 3vw, 32px);
-  border-radius: clamp(19px, 2vw, 25px);
-  opacity: 0;
-  transform: translateY(-16px) scale(0.94);
-  transition:
-    opacity 0.4s ease,
-    transform 0.5s cubic-bezier(0.2, 1.15, 0.35, 1);
-}
-
-.screen--pair-quiz .prompt-banner.is-speaking {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-/* Fills left to right exactly in step with the clip's currentTime. */
-.screen--pair-quiz .prompt-banner::after {
-  --speech-inset: clamp(10px, 1.4vw, 18px);
-
-  position: absolute;
-  bottom: clamp(5px, 0.9svh, 9px);
-  left: var(--speech-inset);
-  width: calc(var(--speech, 0) * (100% - 2 * var(--speech-inset)));
-  height: clamp(3px, 0.5svh, 5px);
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.82);
-  opacity: 0;
-  content: "";
-  transition: opacity 0.25s ease;
-}
-
-.screen--pair-quiz .prompt-banner.is-speaking::after {
-  opacity: 0.85;
-}
 
 /* Pins the measured height - app.js writes it into --banner-h on the way out -
    so the collapse below has a value to animate from. */
@@ -2002,24 +2491,17 @@ button {
    which is what lets the cards rise into the space rather than sit in a gap
    where a banner used to be. */
 .screen--pair-quiz .prompt-banner.is-spoken {
-  max-height: 0;
-  min-height: 0;
-  margin-block: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-top-width: 0;
-  border-bottom-width: 0;
+  /* Read, so it goes - but it keeps its box. Collapsing the panel to
+     nothing used to hand its height back to the board, which pulled the
+     whole page up the moment the child stopped reading. Fading in place
+     costs a band of empty sky and buys a board that stays where it was
+     put. */
   opacity: 0;
   transform: translateY(-12px) scale(0.97);
   pointer-events: none;
   transition:
     opacity 0.3s ease,
-    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1),
-    max-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    min-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    margin-block 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    padding 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    border-width 0.46s cubic-bezier(0.4, 0, 0.6, 1);
+    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1);
 }
 
 .screen--pair-quiz .prompt-title {
@@ -2027,12 +2509,10 @@ button {
   align-items: center;
   justify-content: center;
   gap: 9px;
-  font-size: clamp(21px, min(2.8vw, 4.6svh), 40px);
 }
 
 .screen--pair-quiz .prompt-rays {
   flex: 0 0 auto;
-  font-size: clamp(20px, 2.3vw, 32px);
 }
 
 /* ------------------------------------------------------- fraction cards --
@@ -2067,7 +2547,7 @@ button {
      The vw term is what stops two cards this tall from running past the edge
      on a narrow window, and the 440px ceiling does the same once the screen
      itself has stopped growing at 1080px. */
-  --card-size: clamp(132px, min(40vw, 48svh), 440px);
+  --card-size: clamp(170px, min(44vw, 46svh), 520px);
   display: grid;
   grid-template-columns: repeat(2, var(--card-size));
   justify-content: center;
@@ -2091,7 +2571,7 @@ button {
    down to fit three of them across - which two rows of leaves the page a
    little shorter than the four-card levels, never taller. */
 .screen--pair-quiz .pair-grid--six {
-  --card-size: clamp(110px, min(26.5vw, 44svh), 300px);
+  --card-size: clamp(150px, min(30vw, 38svh), 400px);
   grid-template-columns: repeat(3, var(--card-size));
 }
 
@@ -2110,22 +2590,27 @@ button {
   pointer-events: none;
 }
 
+/* Section 3's fractions are set in the same wooden frame section 2's pictures
+   are - option-2.png - so the two boards that ask a child to pick from a set are
+   plainly the same kind of board. Measured off that file (1536 x 1024):
+
+     frame       x 33..1500  y 48..972   (1467 x 924)
+     parchment   x 127..1391 y 162..860
+
+   The box is the frame's ratio, the background is scaled until the frame's 1467
+   fills the box width (1536/1467 = 104.7%), and the two positions are the
+   offsets that bring image column 33 and row 48 to the box's top-left corner. */
 .screen--pair-quiz .pair-card {
   --accent: #20bdd4;
   position: relative;
-  display: grid;
+  display: block;
   min-width: 0;
-  aspect-ratio: 4 / 3;
-  grid-template-rows: minmax(0, 1fr);
-  place-items: center;
-  padding: clamp(8px, 1.2svh, 14px) clamp(10px, 1.2vw, 16px);
-  border: clamp(4px, 0.48vw, 5px) solid var(--ink);
-  border-radius: clamp(21px, 2.4vw, 29px);
-  color: var(--ink);
-  background: linear-gradient(155deg, #fff 0%, #fbfbfb 100%);
-  box-shadow:
-    0 clamp(9px, 1.1vw, 12px) 0 var(--accent),
-    clamp(8px, 1vw, 12px) clamp(14px, 1.6vw, 18px) 0 rgba(79, 151, 194, 0.18);
+  aspect-ratio: 1467 / 924;
+  container-type: inline-size;
+  padding: 0;
+  border: 0;
+  color: #7a3f10;
+  background: url("../assets/images/option-2.png") 47.85% 47.98% / 104.7% auto no-repeat;
   cursor: pointer;
   outline: none;
   transform: translateY(0);
@@ -2144,21 +2629,22 @@ button {
 .screen--pair-quiz .pair-card--orange { --accent: #ff8c3f; }
 .screen--pair-quiz .pair-card--blue { --accent: #25aef2; }
 
+/* Reaching for a tablet lights it up, as it does in the two sections before -
+   there is no border to thicken on a card that is a picture. */
 .screen--pair-quiz .pair-card:hover:not(:disabled),
 .screen--pair-quiz .pair-card:focus-visible:not(:disabled) {
-  transform: translateY(-6px);
-  box-shadow:
-    0 clamp(14px, 1.5vw, 17px) 0 var(--accent),
-    12px 21px 0 rgba(79, 151, 194, 0.2);
+  transform: translateY(-8px) scale(1.04);
+  filter:
+    drop-shadow(0 0 clamp(9px, 1.4vw, 18px) rgba(255, 221, 76, 0.95))
+    drop-shadow(0 0 clamp(20px, 3.2vw, 42px) rgba(255, 186, 40, 0.7));
 }
 
 .screen--pair-quiz .pair-card:focus-visible {
-  outline: 5px solid rgba(26, 145, 230, 0.28);
-  outline-offset: 5px;
+  outline: none;
 }
 
 .screen--pair-quiz .pair-card:active:not(:disabled) {
-  transform: translateY(6px);
+  transform: translateY(-2px) scale(1.01);
 }
 
 .screen--pair-quiz .pair-card:disabled {
@@ -2169,40 +2655,48 @@ button {
    display face, at the size a card this big can carry. Inked rather than
    tinted, and both numbers the same weight - emphasising the denominator would
    hand over what the child is here to notice. */
+/* The fraction, standing on the tablet's parchment - placed by the same
+   measurements the background is cut with, so it cannot drift off the paper. */
+/* The fraction, standing on the frame's parchment - placed by the same
+   measurements the background is cut with, so it cannot drift off the paper. */
 .screen--pair-quiz .pair-card__fraction {
+  position: absolute;
+  top: 12.34%;
+  left: 6.41%;
   display: inline-grid;
-  width: clamp(50px, min(7.6vw, 14.1svh), 118px);
+  width: 86.16%;
+  height: 75.54%;
   grid-template-rows: 1fr auto 1fr;
+  align-content: center;
   justify-items: center;
   font-family: var(--font-display);
-  font-size: clamp(37px, min(5.9vw, 10.9svh), 93px);
+  /* Every digit the same advance width. Without this a 1 sits visibly left of
+     where a 3 sits, because the glyph is narrower than its neighbours - the box
+     is centred either way, but the number in it does not look it. */
+  font-variant-numeric: tabular-nums;
+  /* Height, not width, is what limits this one. The parchment is close to twice
+     as wide as it is tall (0.862 by 0.476 of the card's width) and the fraction
+     stacked on it is two digits plus a rule - so the type is sized off the
+     paper's height rather than filling its width and spilling over the frame. */
+  font-size: 20cqw;
   line-height: 0.86;
 }
 
 .screen--pair-quiz .pair-card__line {
-  width: 100%;
-  height: clamp(4px, 0.55vw, 8px);
-  margin: clamp(3px, 0.5svh, 7px) 0;
+  width: 42%;
+  height: 3.6cqw;
+  margin: 1.3cqw 0;
   border-radius: 99px;
   background: currentColor;
 }
 
+/* The tablet says everything the badge used to. A chosen card glows, a matched
+   one steps back - and a coloured dot stuck in the corner of a carved stone
+   reads as a sticker on a rock, not as part of it. So there is no badge; the
+   card's own state is the marking. It stays in the markup for the screen
+   reader, and is taken out of sight here. */
 .screen--pair-quiz .pair-card__status {
-  position: absolute;
-  top: 12px;
-  right: 13px;
-  display: grid;
-  width: clamp(27px, 2.8vw, 36px);
-  height: clamp(27px, 2.8vw, 36px);
-  place-items: center;
-  border-radius: 50%;
-  color: #fff;
-  font-family: var(--font-text);
-  font-size: clamp(18px, 2vw, 25px);
-  font-weight: 700;
-  opacity: 0;
-  transform: scale(0);
-  transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+  display: none;
 }
 
 /* Chosen, not yet judged. It has to read as picked up rather than marked, so
@@ -2211,12 +2705,10 @@ button {
    hover and press rules so the lift survives the pointer leaving the card. */
 .screen--pair-quiz .pair-card.is-selected {
   --accent: #1a91e6;
-  border-color: #0d6fb8;
-  background: linear-gradient(155deg, #fff, #e9f5ff);
-  transform: translateY(-6px);
-  box-shadow:
-    0 clamp(14px, 1.5vw, 17px) 0 var(--accent),
-    12px 21px 0 rgba(79, 151, 194, 0.2);
+  transform: translateY(-8px) scale(1.04);
+  filter:
+    drop-shadow(0 0 clamp(9px, 1.4vw, 18px) rgba(56, 182, 255, 0.95))
+    drop-shadow(0 0 clamp(20px, 3.2vw, 42px) rgba(26, 145, 230, 0.7));
 }
 
 .screen--pair-quiz .pair-card.is-selected .pair-card__status {
@@ -2259,8 +2751,6 @@ button {
    answered before it dims. */
 .screen--pair-quiz .pair-card.is-correct {
   --accent: #26c36a;
-  border-color: #168e4c;
-  background: linear-gradient(155deg, #fff, #effff5);
   opacity: 0.3;
   cursor: default;
   animation: correct-pop 0.62s ease;
@@ -2276,21 +2766,15 @@ button {
   content: "\2713";
 }
 
+/* A pair that does not match. These cards are carved stone, so they take the
+   knock like stone: a hard jolt that drops and shudders out, rather than the
+   light wobble a paper card gets. The glow goes warm for the length of it and
+   the tablet is left exactly as it was - nothing is broken, and the child can
+   pick it again. */
 .screen--pair-quiz .pair-card.is-wrong {
   --accent: #fa6570;
-  border-color: #df3f4f;
-  background: linear-gradient(155deg, #fff, #fff0f2);
-  animation: card-shake 0.5s ease;
-}
-
-.screen--pair-quiz .pair-card.is-wrong .pair-card__status {
-  background: var(--red);
-  opacity: 1;
-  transform: scale(1);
-}
-
-.screen--pair-quiz .pair-card.is-wrong .pair-card__status::before {
-  content: "\00d7";
+  filter: drop-shadow(0 0 clamp(8px, 1.2vw, 16px) rgba(250, 101, 112, 0.9));
+  animation: stone-jolt 0.52s cubic-bezier(0.28, 0.9, 0.3, 1);
 }
 
 /* Every pair is found, so the board is cleared down to the answer: the
@@ -2463,6 +2947,13 @@ button {
    and 3, all this page sets is how wide the whole of it is allowed to get -
    and it is the same width, so the game does not change size at section 4. */
 .screen--tank-flow {
+  /* The tank's width as a token, because the answer beside it is positioned off
+     the tank's real edge rather than at a percentage that only happens to clear
+     it at one screen size. The tank is sized in pixels and placed as a
+     percentage, so any fixed percentage gap between the two drifts as the
+     window changes - and at some widths the boxes end up over the water. */
+  --tank-w: clamp(170px, min(23vw, 46svh), 340px);
+
   width: min(1080px, 100%);
 }
 
@@ -2486,45 +2977,6 @@ button {
    same movement. See setPrompt() in the tank controller.
    ---------------------------------------------------------------------- */
 
-.screen--tank-flow .prompt-banner {
-  width: min(930px, 100%);
-  min-height: clamp(52px, 8svh, 74px);
-  gap: clamp(14px, 2.4vw, 30px);
-  padding: 8px clamp(18px, 3vw, 32px);
-  border-radius: clamp(19px, 2vw, 25px);
-  opacity: 0;
-  transform: translateY(-16px) scale(0.94);
-  transition:
-    opacity 0.4s ease,
-    transform 0.5s cubic-bezier(0.2, 1.15, 0.35, 1);
-}
-
-.screen--tank-flow .prompt-banner.is-speaking {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-/* Fills left to right exactly in step with the clip's currentTime - and stays
-   empty on the two steps that have no clip behind them. */
-.screen--tank-flow .prompt-banner::after {
-  --speech-inset: clamp(10px, 1.4vw, 18px);
-
-  position: absolute;
-  bottom: clamp(5px, 0.9svh, 9px);
-  left: var(--speech-inset);
-  width: calc(var(--speech, 0) * (100% - 2 * var(--speech-inset)));
-  height: clamp(3px, 0.5svh, 5px);
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.82);
-  opacity: 0;
-  content: "";
-  transition: opacity 0.25s ease;
-}
-
-.screen--tank-flow .prompt-banner.is-speaking::after {
-  opacity: 0.85;
-}
-
 /* Pins the measured height - app.js writes it into --banner-h on the way out -
    so the collapse below has a value to animate from. */
 .screen--tank-flow .prompt-banner.is-collapsing {
@@ -2536,31 +2988,17 @@ button {
    which is what lets the board rise into the space rather than leave a gap
    where a sentence used to be. */
 .screen--tank-flow .prompt-banner.is-spoken {
-  max-height: 0;
-  min-height: 0;
-  margin-block: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-top-width: 0;
-  border-bottom-width: 0;
+  /* Read, so it goes - but it keeps its box. Collapsing the panel to
+     nothing used to hand its height back to the board, which pulled the
+     whole page up the moment the child stopped reading. Fading in place
+     costs a band of empty sky and buys a board that stays where it was
+     put. */
   opacity: 0;
   transform: translateY(-12px) scale(0.97);
   pointer-events: none;
   transition:
     opacity 0.3s ease,
-    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1),
-    max-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    min-height 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    margin-block 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    padding 0.46s cubic-bezier(0.4, 0, 0.6, 1),
-    border-width 0.46s cubic-bezier(0.4, 0, 0.6, 1);
-}
-
-/* A shade under section 3's title, because this one is a sentence that keeps
-   changing and has to hold three steps worth of wording without the banner
-   growing a second line under one step and not the others. */
-.screen--tank-flow .prompt-title {
-  font-size: clamp(19px, min(2.4vw, 3.9svh), 33px);
+    transform 0.42s cubic-bezier(0.4, 0, 0.6, 1);
 }
 
 /* --------------------------------------------------------------- scene --
@@ -2576,6 +3014,50 @@ button {
   width: 100%;
   min-height: 0;
   flex: 1 1 auto;
+}
+
+/* -------------------------------------------------------- the juice flow --
+   The last stage is the one where juice actually moves: two taps open and the
+   pipes carry what is in the source jars down into the collector. That moment
+   gets a warm glow of its own while the checked picnic cloth remains visible.
+
+   It is nothing but gradients, so it costs no download and can be faded in on
+   the same beat the pipes arrive on. Off at every other stage, so the two
+   question stages keep the plain park they are set in.
+   ---------------------------------------------------------------------- */
+.screen--tank-flow .tank-lab::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: clamp(18px, 2.4vw, 34px);
+  background:
+    /* a soft mango glow under the collecting jar */
+    radial-gradient(
+      62% 34% at 50% 83%,
+      rgba(255, 177, 48, 0.34) 0%,
+      rgba(255, 209, 87, 0.16) 48%,
+      rgba(255, 209, 87, 0) 78%
+    ),
+    /* moving highlights across the run the pipes take */
+    repeating-linear-gradient(
+      98deg,
+      rgba(255, 244, 190, 0.13) 0 2px,
+      rgba(255, 255, 255, 0) 2px 28px
+    );
+  opacity: 0;
+  content: "";
+  pointer-events: none;
+  transition: opacity 0.55s ease;
+}
+
+/* Arrives with the pipework and stays for the result. Nearly opaque, because
+   this is meant to be somewhere else: the two question stages happen in the
+   park, and the moment water actually moves the board becomes the waterworks it
+   is moving through. A wash the park showed through would read as a tint on the
+   old scene rather than as a new one. */
+.screen--tank-flow .tank-lab[data-stage="combine"]::before,
+.screen--tank-flow .tank-lab[data-stage="complete"]::before {
+  opacity: 1;
 }
 
 .screen--tank-flow .tank-scene {
@@ -2614,7 +3096,7 @@ button {
   --tank-scale: 1;
   position: absolute;
   z-index: 5;
-  width: clamp(161px, min(20.5vw, 33svh), 250px);
+  width: var(--tank-w);
   left: 50%;
   top: 50%;
   opacity: 0;
@@ -2637,35 +3119,90 @@ button {
   width: 100%;
 }
 
-.screen--tank-flow .tank-unit__art,
-.screen--tank-flow .tank-visual {
+/* ------------------------------------------------------ standing on it --
+   The shadow the tank casts where its base meets the grass. Without one the
+   glass reads as hovering a little above the ground however carefully it is
+   placed - the contact is what makes a thing look like it has weight.
+
+   Drawn on the unit rather than on the picture: the picture is a container, so
+   a pseudo-element inside it at a negative z-index would paint over its own
+   background rather than behind it. Here there is no stacking context in the
+   way, so the shadow lies under the tank where it belongs.
+
+   The ellipse is centred on the base itself. tank.png's glass stops at 92.5%
+   of the picture, so the foot sits 7.5% up from the bottom, and the shadow
+   straddles that line rather than hanging below it.
+   ---------------------------------------------------------------------- */
+.screen--tank-flow .tank-unit::after {
+  position: absolute;
+  z-index: -1;
+  bottom: 0.7%;
+  left: 9%;
+  width: 82%;
+  height: 5.8%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(52, 82, 26, 0.46) 0%,
+    rgba(52, 82, 26, 0.26) 54%,
+    rgba(52, 82, 26, 0) 78%
+  );
+  /* Off by default: in the last stage the tanks hang off the pipework, and a
+     tank in mid-air casting a shadow on the ground beneath it is worse than a
+     tank with no shadow at all. The stages that stand them up switch it on. */
+  opacity: 0;
+  content: "";
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+/* The stages where a tank has its feet on the ground. */
+.screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-station--a .tank-unit::after,
+.screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--a .tank-unit::after,
+.screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--b .tank-unit::after {
+  opacity: 1;
+}
+
+/* The jar is layered over the juice rather than used as a background. JAR.png
+   has a transparent cavity, so this keeps the orange fill behind the glass
+   highlights and brown rim. The percentages below are the measured cavity:
+   x 205..819 and y 240..1400 in the 1024 x 1536 image. */
+.screen--tank-flow .tank-unit__art {
+  position: relative;
   display: block;
   width: 100%;
+  /* What the level badges and the water column are hundredths of, so both are
+     measured against the picture rather than against the page. */
+  container-type: inline-size;
+  aspect-ratio: 2 / 3;
+  transition: filter 0.34s ease;
+}
+
+.screen--tank-flow .tank-unit__art::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: url("../assets/images/JAR.png") center / contain no-repeat;
+  content: "";
+  pointer-events: none;
 }
 
 .screen--tank-flow .tank-visual {
-  height: auto;
+  position: absolute;
+  z-index: 1;
+  display: block;
+  top: 15.625%;
+  left: 20.02%;
+  width: 59.96%;
+  height: 75.52%;
   overflow: visible;
-  filter: drop-shadow(0 8px 7px rgba(28, 88, 124, 0.18));
-  transition: filter 0.34s ease;
 }
 
 /* Answered, and it shows on the tank rather than on a chip of words beside it:
    the same green every other section marks a right answer with, thrown as a
-   glow under the glass. */
-.screen--tank-flow .tank-unit.is-solved .tank-visual {
-  filter:
-    drop-shadow(0 8px 7px rgba(28, 88, 124, 0.18))
-    drop-shadow(0 0 10px rgba(32, 185, 98, 0.5));
-}
-
-.screen--tank-flow .tank-shadow {
-  fill: rgba(18, 52, 76, 0.24);
-}
-
-.screen--tank-flow .tank-shell {
-  stroke: #183d5a;
-  stroke-width: 8;
+   glow round the glass. */
+.screen--tank-flow .tank-unit.is-solved .tank-unit__art {
+  filter: drop-shadow(0 0 clamp(8px, 1.2vw, 15px) rgba(32, 185, 98, 0.75));
 }
 
 .screen--tank-flow .tank-water-band {
@@ -2684,138 +3221,36 @@ button {
 }
 
 .screen--tank-flow .tank-water-band__wave {
-  fill: #8df7ff;
-  opacity: 0.58;
+  fill: #ffe49a;
+  opacity: 0.66;
 }
 
 .screen--tank-flow .tank-water-band__bubbles {
-  fill: rgba(236, 254, 255, 0.9);
-  stroke: rgba(25, 145, 211, 0.7);
+  fill: rgba(255, 245, 196, 0.88);
+  stroke: rgba(194, 88, 9, 0.72);
   stroke-width: 1.4;
   animation: tank-bubbles 2.4s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center;
 }
 
-.screen--tank-flow .tank-glass-overlay {
-  pointer-events: none;
-}
-
-/* The three rules across the glass are the equal parts, and they are the
-   reason this page works at all - so they are drawn as heavily as the outline
-   they cross. */
+/* The rules across the glass are the equal parts, and they are the reason this
+   page works at all: the fraction is read by counting them, so they are dotted
+   rather than solid - a measuring mark on the glass, not a shelf the water is
+   sitting on - and they carry a white shadow so they stay legible whether the
+   section behind them is full of water or empty. */
 .screen--tank-flow .tank-ribs {
   fill: none;
-  stroke: #1f5273;
+  stroke: #8b4306;
+  stroke-dasharray: 26 20;
   stroke-linecap: round;
-  stroke-width: 9;
-  filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.7));
-}
-
-.screen--tank-flow .tank-highlight {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.82);
-  stroke-linecap: round;
-  stroke-width: 9;
-}
-
-/* The line round the glass, and the last thing drawn - so the water, the
-   ribs and the shine all end at it. */
-.screen--tank-flow .tank-outline {
-  fill: none;
-  stroke: #183d5a;
-  stroke-linejoin: round;
-  stroke-width: 7;
-}
-
-/* ---------------------------------------------------- the fraction chips --
-   The only label a tank ever wears. Both are drawn as the small cards of this
-   game are drawn - an ink border, the card radius, one bar of accent under the
-   card and the board's shadow behind it - so the fraction beside a tank and
-   the fractions on the cards of section 3 are plainly the same kind of object.
-   The accent is the only difference between the two: green for an answer that
-   has been earned, blue for a reading that is still climbing.
-   ---------------------------------------------------------------------- */
-
-.screen--tank-flow .tank-answer-chip,
-.screen--tank-flow .tank-collector-reading {
-  --accent: var(--blue);
-  position: absolute;
-  z-index: 8;
-  display: flex;
-  min-width: 74px;
-  min-height: 80px;
-  top: 14%;
-  /* Pinned to the tank's right rim rather than laid over the glass: the water
-     behind it is what the fraction is about, so the chip may overlap the rim
-     and no more. Both are percentages of the station, so the chip travels and
-     scales with the tank it belongs to. */
-  left: 74%;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 5px 9px;
-  border: clamp(3px, 0.42vw, 5px) solid var(--ink);
-  border-radius: clamp(16px, 1.8vw, 22px);
-  color: var(--ink);
-  background: linear-gradient(155deg, #fff 0%, #f6fcff 100%);
-  box-shadow:
-    0 clamp(5px, 0.6vw, 7px) 0 var(--accent),
-    clamp(4px, 0.5vw, 6px) clamp(7px, 0.9vw, 10px) 0 rgba(79, 151, 194, 0.18);
-}
-
-.screen--tank-flow .tank-answer-chip {
-  --accent: var(--green);
-  opacity: 0;
-  transform: translateY(10px) scale(0.75);
-  visibility: hidden;
-  transition:
-    opacity 0.28s ease,
-    transform 0.38s cubic-bezier(0.2, 1.35, 0.3, 1),
-    visibility 0s linear 0.38s;
-}
-
-.screen--tank-flow .tank-answer-chip.is-visible {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  visibility: visible;
-  transition-delay: 0s;
-}
-
-/* The collecting tank is fed from above, so its reading sits below the pipe
-   rather than across it. */
-.screen--tank-flow .tank-collector-reading {
-  top: 30%;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.3s ease 0.25s;
-}
-
-/* The fraction glyph itself - a numerator over a rule over a denominator, the
-   same three-row glyph the whole game writes a fraction with. */
-.screen--tank-flow .tank-chip-fraction {
-  display: grid;
-  min-width: 36px;
-  grid-template-rows: 1fr 4px 1fr;
-  align-items: center;
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 27px;
-  line-height: 0.82;
-  text-align: center;
-}
-
-.screen--tank-flow .tank-chip-fraction__line {
-  width: 100%;
-  height: 4px;
-  border-radius: 99px;
-  background: currentColor;
+  stroke-width: 11;
+  filter: drop-shadow(0 3px 0 rgba(255, 255, 255, 0.85));
 }
 
 /* Two wrong answers in a row, so the equal parts are counted for the child:
-   the rules across the glass and the outline around it beat in time. */
-.screen--tank-flow .tank-unit.is-counting .tank-ribs,
-.screen--tank-flow .tank-unit.is-counting .tank-outline {
+   the dotted rules across the glass beat in time. */
+.screen--tank-flow .tank-unit.is-counting .tank-ribs {
   animation: tank-count-pulse 0.36s ease-in-out 4 alternate;
 }
 
@@ -2825,10 +3260,31 @@ button {
    pipe canvas at every viewport size.
    ---------------------------------------------------------------------- */
 
+/* --------------------------------------------------------- standing up --
+   The question stages put their tanks on the ground rather than floating them
+   in the middle of the sky.
+
+   `top` is read as the foot, not the centre. tank.png carries transparent
+   margin below the base - the glass stops at 92.5% of the image - so shifting
+   the element up by exactly that much leaves the point `top` names sitting on
+   the tank's own feet, whatever size it is drawn at. The origin matches, so a
+   stage that scales a tank scales it about its base and it stays planted.
+
+   96% of the scene puts those feet well inside the dirt clearing of the
+   background - which begins around 59.6% of it - at every window shape. The
+   combine stage is deliberately not included: its tanks are hung off the pipe
+   network's geometry and moving them would pull the pipes off the glass. */
+.screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-station--a,
+.screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--a,
+.screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--b {
+  top: 96%;
+  transform: translate(-50%, -96.4%) scale(var(--tank-scale));
+  transform-origin: 50% 96.4%;
+}
+
 .screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-station--a {
   --tank-scale: 1.15;
-  left: 36%;
-  top: 51%;
+  left: 30%;
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
@@ -2836,8 +3292,7 @@ button {
 
 .screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--a {
   --tank-scale: 0.86;
-  left: 17%;
-  top: 50%;
+  left: 11%;
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
@@ -2845,8 +3300,7 @@ button {
 
 .screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-station--b {
   --tank-scale: 1.02;
-  left: 57%;
-  top: 50%;
+  left: 39%;
   opacity: 1;
   visibility: visible;
   transition-delay: 0.16s;
@@ -2854,9 +3308,9 @@ button {
 
 .screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--a,
 .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--a {
-  --tank-scale: 0.72;
+  --tank-scale: 0.66;
   left: 17.8%;
-  top: 27%;
+  top: 19%;
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
@@ -2864,9 +3318,9 @@ button {
 
 .screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--b,
 .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--b {
-  --tank-scale: 0.72;
+  --tank-scale: 0.66;
   left: 82.2%;
-  top: 27%;
+  top: 19%;
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
@@ -2874,18 +3328,12 @@ button {
 
 .screen--tank-flow .tank-lab[data-stage="combine"] .tank-station--collector,
 .screen--tank-flow .tank-lab[data-stage="complete"] .tank-station--collector {
-  --tank-scale: 0.77;
+  --tank-scale: 0.66;
   left: 50%;
-  top: 76%;
+  top: 78%;
   opacity: 1;
   visibility: visible;
   transition-delay: 0.22s;
-}
-
-.screen--tank-flow .tank-lab[data-stage="combine"] .tank-collector-reading,
-.screen--tank-flow .tank-lab[data-stage="complete"] .tank-collector-reading {
-  opacity: 1;
-  visibility: visible;
 }
 
 /* ------------------------------------------------------ fraction entry --
@@ -2904,11 +3352,20 @@ button {
 .screen--tank-flow .tank-entry-wrap {
   position: absolute;
   z-index: 10;
-  width: clamp(256px, 28vw, 336px);
+  /* Wide enough for what it holds and no wider - the boxes and the pad side by
+     side - so a stage can place its left edge and know where both will land. */
+  width: max-content;
   left: 50%;
-  top: 50%;
+  /* Level with the tank rather than with the scene. The tank is planted on the
+     ground - its foot is pinned, not its middle - so its centre sits above the
+     halfway line, and an answer centred on the scene floats below it. This is
+     where the two read as standing side by side. */
+  top: 44%;
   opacity: 0;
-  transform: translate(-50%, calc(-50% + 14px)) scale(0.96);
+  /* Anchored by its left edge, not its centre: the stages below place it a
+     fixed gap past the tank's own right edge, and a centred box would put half
+     of itself back over the tank. */
+  transform: translate(0, calc(-50% + 14px)) scale(0.96);
   visibility: hidden;
   pointer-events: none;
   transition:
@@ -2918,36 +3375,54 @@ button {
 }
 
 .screen--tank-flow .tank-lab[data-stage="tank-a"] .tank-entry-wrap--a {
-  left: 70%;
+  /* The tank's centre, plus its own half-width at this stage's scale, plus a
+     gap. Tracks the tank at every window size instead of clearing it at one. */
+  left: calc(30% + var(--tank-w) * 1.15 / 2 + clamp(14px, 2vw, 30px));
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate(0, -50%) scale(1);
   visibility: visible;
   pointer-events: auto;
   transition-delay: 0.12s;
 }
 
 .screen--tank-flow .tank-lab[data-stage="tank-b"] .tank-entry-wrap--b {
-  left: 83%;
+  left: calc(39% + var(--tank-w) * 1.02 / 2 + clamp(14px, 2vw, 30px));
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate(0, -50%) scale(1);
   visibility: visible;
   pointer-events: auto;
   transition-delay: 0.25s;
 }
 
+/* The two boxes above, the pad below - a calculator, not a form. Stacking them
+   is what lets the pad be big: side by side it had to share the row's width
+   with the boxes, and the keys came out too small to aim at comfortably. */
+/* The answer, then the keys: read left to right, the tank is on one side of the
+   boxes and the pad that fills them is on the other. */
 .screen--tank-flow .tank-entry__row {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: clamp(10px, 1.3vw, 15px);
+  justify-content: flex-start;
+  gap: clamp(10px, 1.4vw, 20px);
 }
 
+/* The answer stands between the tank and the pad, level with the middle of
+   both. Taken out of the column's flow to get there: the pad is tall, and a
+   box at the top of a column that tall ends up in the sky above the tank with
+   nothing to belong to. Pinned to the pad's left edge instead, it sits in the
+   gap the tank leaves - beside the water it is describing, and beside the keys
+   that fill it in. */
+/* The answer, laid out as the reference has it: a label, the filled-parts box,
+   the rule, the total-parts box, and a label under it. Five rows, so each word
+   belongs to the box it names rather than floating beside it. */
 .screen--tank-flow .tank-fraction-input {
   display: grid;
-  width: clamp(64px, 6.3vw, 82px);
+  width: clamp(96px, 10vw, 132px);
   flex: 0 0 auto;
-  grid-template-rows: 1fr 6px 1fr;
-  gap: 7px;
+  grid-template-rows: auto 1fr auto 1fr auto;
+  justify-items: center;
+  gap: clamp(5px, 0.8svh, 10px);
 }
 
 .screen--tank-flow .tank-fraction-input label {
@@ -2957,15 +3432,20 @@ button {
 .screen--tank-flow .tank-fraction-input input {
   display: block;
   width: 100%;
-  height: clamp(46px, 6.8svh, 60px);
+  /* Square, and big enough to be what the eye goes to after the tank. */
+  aspect-ratio: 1.06;
+  height: auto;
   padding: 2px 5px;
-  border: clamp(3px, 0.42vw, 4px) solid var(--ink);
-  border-radius: clamp(13px, 1.4vw, 17px);
+  border: clamp(3px, 0.42vw, 5px) solid #0e6e78;
+  border-radius: clamp(16px, 1.9vw, 26px);
   outline: none;
-  color: var(--ink);
-  background: linear-gradient(155deg, #fff 0%, #fbfeff 100%);
+  color: #075b63;
+  background: linear-gradient(168deg, #fffdf3 0%, #fff9e9 100%);
+  box-shadow:
+    inset 0 0 0 max(2px, 0.3vw) #f0e4c4,
+    0 4px 9px rgba(10, 78, 86, 0.14);
   font-family: var(--font-display);
-  font-size: clamp(26px, min(2.9vw, 4.6svh), 38px);
+  font-size: clamp(30px, min(3.4vw, 5.4svh), 52px);
   line-height: 1;
   text-align: center;
   transition:
@@ -2982,6 +3462,12 @@ button {
   box-shadow: 0 clamp(5px, 0.6vw, 7px) 0 var(--shadow);
 }
 
+/* The muted `?` an empty box shows. A placeholder rather than a value, so the
+   box is genuinely empty and the first digit typed does not have to clear it. */
+.screen--tank-flow .tank-fraction-input input::placeholder {
+  color: #cec5a5;
+  opacity: 1;
+}
 .screen--tank-flow .tank-fraction-input input:focus {
   border-color: var(--blue-dark);
   outline: 4px solid rgba(37, 174, 242, 0.28);
@@ -2992,11 +3478,11 @@ button {
    the cards of section 3 draw theirs at. */
 .screen--tank-flow .tank-fraction-input__line {
   display: block;
-  width: 92%;
-  height: 6px;
+  width: 100%;
+  height: clamp(7px, 0.8vw, 12px);
   justify-self: center;
   border-radius: 99px;
-  background: var(--ink);
+  background: #075b63;
 }
 
 /* --------------------------------------------------------- the number pad --
@@ -3016,183 +3502,154 @@ button {
    two columns with the eraser beside it.
    ------------------------------------------------------------------------ */
 
+/* The pad's frame, cut from the same sheet its keys are. Measured off
+   newnumberpad.png (1536 x 1024):
+
+     panel   x 12..679  y 12..842   (668 x 831)
+     inside  x 48..646  y 48..803
+
+   The box is the panel's ratio, the background is scaled until the panel's 668
+   fills the box width (1536/668 = 229.94%), and the two positions are the
+   offsets that bring image column 12 and row 12 to the box's corner. The keys
+   then sit in a 3 x 4 grid on the cream, which the padding below reserves.
+
+     1 2 3
+     4 5 6
+     7 8 9
+     x 0 v
+   ---------------------------------------------------------------------- */
 .screen--tank-flow .tank-keypad {
-  display: grid;
-  width: clamp(170px, 19vw, 214px);
+  position: relative;
+  width: clamp(230px, 29vw, 344px);
   flex: 0 0 auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(6px, 0.78vw, 10px);
-  padding: clamp(8px, 1vw, 13px);
-  border: clamp(3px, 0.4vw, 4px) solid var(--ink);
-  border-radius: clamp(15px, 1.8vw, 22px);
-  background: linear-gradient(166deg, #ffffff 0%, #eaf8ff 56%, #d8efff 100%);
-  box-shadow:
-    0 clamp(4px, 0.6vw, 6px) 0 var(--shadow),
-    0 clamp(9px, 1.2vw, 14px) clamp(11px, 1.5vw, 18px) rgba(24, 88, 118, 0.14);
+  aspect-ratio: 668 / 831;
+  background: url("../assets/images/newnumberpad.png") 1.382% 6.216% / 229.94% auto no-repeat;
+  display: grid;
+  grid-template-areas:
+    "k1 k2 k3"
+    "k4 k5 k6"
+    "k7 k8 k9"
+    "ke k0 kc";
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  align-items: center;
+  justify-items: center;
+  gap: 1.5% 2%;
+  /* The cream inside the frame. All four are shares of the box's WIDTH, which
+     is what a percentage padding resolves against on every side - so the two
+     vertical insets are their share of the height turned into width by the
+     panel's own ratio (831/668). */
+  padding: 5.39% 4.94% 5.53% 5.39%;
 }
 
+/* Every key is one crop of the same sheet. The four numbers come from the
+   markup - see KEY_SPRITES in pages.js - and the arithmetic is the same for
+   all twelve: scale the sheet until the sprite fills the key, then slide the
+   sheet so the sprite's corner lands on the key's corner. */
 .screen--tank-flow .tank-key {
-  /* Two colours make a tile: the tint its face fades into and the bar of
-     shadow under it. Every digit sets its own pair below, so the pad is a row
-     of colours rather than ten copies of the same white tile - and a child
-     sent for the 4 has a colour to find it by before a shape. The ink border,
-     the display face and the one bar of shadow are the same on all ten, so a
-     coloured tile is still plainly one of this game's pieces. */
-  --key-tint: #f1fbff;
-  --key-bar: var(--shadow);
-  display: grid;
-  width: 100%;
+  --sheet-w: 1536;
+  --sheet-h: 1024;
+
   min-width: 0;
-  height: clamp(38px, min(4.3vw, 6.2svh), 54px);
-  place-items: center;
   padding: 0;
-  border: clamp(2px, 0.3vw, 3px) solid var(--ink);
-  border-radius: clamp(12px, 1.4vw, 18px);
-  color: var(--ink);
-  background: linear-gradient(158deg, #ffffff 0%, var(--key-tint) 100%);
-  box-shadow: 0 clamp(4px, 0.46vw, 6px) 0 var(--key-bar);
-  /* The cursor says it before anything else does: these are carried, not
-     clicked. */
-  cursor: grab;
-  font-family: var(--font-display);
-  font-size: clamp(23px, min(2.5vw, 3.9svh), 32px);
-  line-height: 1;
-  /* A finger on a tile is dragging it, never scrolling the page under it, and
-     never selecting the digit on it. */
+  border: 0;
+  background:
+    url("../assets/images/newnumberpad.png")
+    calc(var(--sx) / (var(--sheet-w) - var(--sw)) * 100%)
+    calc(var(--sy) / (var(--sheet-h) - var(--sh)) * 100%)
+    / calc(var(--sheet-w) / var(--sw) * 100%) calc(var(--sheet-h) / var(--sh) * 100%)
+    no-repeat;
+  aspect-ratio: var(--sw) / var(--sh);
+  cursor: pointer;
+  /* A finger on a key is pressing or carrying it, never scrolling the page
+     under it. */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
     transform 0.14s ease,
-    box-shadow 0.14s ease,
     filter 0.16s ease,
     opacity 0.16s ease;
 }
 
-.screen--tank-flow .tank-key__face {
-  display: block;
-  pointer-events: none;
-}
+/* Sized from the column, not the row. A key carries `aspect-ratio`, so giving
+   it a percentage height as well asks the browser to resolve a height from a
+   width it is deriving from that height - and it settles small. Width in,
+   height out.
 
-/* The nought takes the width two keys leave over, so the bottom row is full
-   and the eraser has a corner of its own. */
-.screen--tank-flow .tank-key[data-key-digit="0"] {
-  grid-column: span 2;
-}
-
-/* The ten colours, read left to right and top to bottom, so the pad runs
-   through the rainbow the way the digits run through their order - the same
-   tile in ten hues rather than ten different tiles. Each pair is a pale tint
-   for the face and a stronger cut of it for the bar underneath, so every one
-   of them keeps the ink text legible at any size. */
-.screen--tank-flow .tank-key[data-key-digit="1"] {
-  --key-tint: #d9f0ff;
-  --key-bar: #7cc7f2;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="2"] {
-  --key-tint: #dcf7e4;
-  --key-bar: #7ddb9c;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="3"] {
-  --key-tint: #fff2cd;
-  --key-bar: #ffd25f;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="4"] {
-  --key-tint: #ffe3ee;
-  --key-bar: #f79fc3;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="5"] {
-  --key-tint: #ebe2ff;
-  --key-bar: #b39cf0;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="6"] {
-  --key-tint: #ffe6d3;
-  --key-bar: #ffa869;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="7"] {
-  --key-tint: #d5f7f3;
-  --key-bar: #6fd6cd;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="8"] {
-  --key-tint: #eaf7cd;
-  --key-bar: #aed456;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="9"] {
-  --key-tint: #ffe1dc;
-  --key-bar: #ff9b8c;
-}
-
-.screen--tank-flow .tank-key[data-key-digit="0"] {
-  --key-tint: #dbe9ff;
-  --key-bar: #8db4f5;
-}
-
-.screen--tank-flow .tank-key--erase {
-  --key-tint: #ffedef;
-  --key-bar: #f1a0a9;
-  color: #c3323f;
-  cursor: pointer;
-  font-size: clamp(19px, min(2.1vw, 3.3svh), 26px);
-}
-
-.screen--tank-flow .tank-key__erase {
-  width: 56%;
+   Every key on the new sheet is close to square and each has a cell to itself.
+   92% and not 100%: the pad's cells are a little wider than they are tall, so a
+   key filling its cell comes out taller than its row - four of those push the
+   grid past the frame's own height, the box grows to fit them, and the strip of
+   sheet below the frame shows through at the foot. This is the width at which
+   four rows of keys fit the frame they are drawn in. */
+.screen--tank-flow .tank-key--digit,
+.screen--tank-flow .tank-key--erase,
+.screen--tank-flow .tank-key--confirm {
+  width: 84%;
   height: auto;
-  pointer-events: none;
 }
 
-.screen--tank-flow .tank-key__erase-tag {
-  fill: #fff;
-  stroke: var(--ink);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
+.screen--tank-flow .tank-key--digit[data-key-digit="1"] { grid-area: k1; }
+.screen--tank-flow .tank-key--digit[data-key-digit="2"] { grid-area: k2; }
+.screen--tank-flow .tank-key--digit[data-key-digit="3"] { grid-area: k3; }
+.screen--tank-flow .tank-key--digit[data-key-digit="4"] { grid-area: k4; }
+.screen--tank-flow .tank-key--digit[data-key-digit="5"] { grid-area: k5; }
+.screen--tank-flow .tank-key--digit[data-key-digit="6"] { grid-area: k6; }
+.screen--tank-flow .tank-key--digit[data-key-digit="7"] { grid-area: k7; }
+.screen--tank-flow .tank-key--digit[data-key-digit="8"] { grid-area: k8; }
+.screen--tank-flow .tank-key--digit[data-key-digit="9"] { grid-area: k9; }
+.screen--tank-flow .tank-key--digit[data-key-digit="0"] { grid-area: k0; }
+.screen--tank-flow .tank-key--erase { grid-area: ke; }
+.screen--tank-flow .tank-key--confirm { grid-area: kc; }
 
-.screen--tank-flow .tank-key__erase-cross {
-  fill: none;
-  stroke: #c3323f;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-}
-
+/* A wooden key, so it lifts and lights rather than changing colour. */
 .screen--tank-flow .tank-key:hover:not(:disabled) {
-  filter: brightness(1.04);
-  transform: translateY(-2px);
-  box-shadow: 0 clamp(6px, 0.7vw, 8px) 0 var(--key-bar);
+  transform: translateY(-2px) scale(1.02);
+  filter: brightness(1.06);
 }
 
 .screen--tank-flow .tank-key:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--key-bar);
+  transform: translateY(2px) scale(0.97);
+  filter: brightness(0.96);
+  transition-duration: 0.06s;
 }
 
 .screen--tank-flow .tank-key:focus-visible {
-  outline: 4px solid rgba(26, 145, 230, 0.32);
+  outline: 4px solid rgba(255, 214, 51, 0.9);
   outline-offset: 3px;
+  border-radius: 12px;
 }
 
-/* The tile that is being carried has left the pad: the one left behind is the
-   space it came out of, so it dims and sinks rather than staying pressable. */
+/* Confirm is the primary action, so it sits a little prouder than the rest
+   without being a different size. */
+.screen--tank-flow .tank-key--confirm:not(:disabled) {
+  filter: drop-shadow(0 3px 5px rgba(30, 92, 20, 0.35));
+}
+
+.screen--tank-flow .tank-key--confirm:hover:not(:disabled) {
+  filter:
+    brightness(1.06)
+    drop-shadow(0 0 clamp(7px, 1vw, 13px) rgba(96, 214, 62, 0.85));
+}
+
+/* Carried, not pressed: the tile in the air is the one that left the pad. */
 .screen--tank-flow .tank-key.is-lifted {
   cursor: grabbing;
   opacity: 0.34;
   transform: scale(0.92);
-  box-shadow: none;
 }
 
+/* Confirm pressed with a box still empty: the answer boxes shake, the pad does
+   not. See nudgeEmptyEntry in app.js. */
+.screen--tank-flow .tank-entry.is-nudged {
+  animation: entry-nudge 0.25s ease;
+}
 .screen--tank-flow .tank-key:disabled {
   cursor: default;
-  filter: grayscale(0.45);
-  opacity: 0.48;
+  filter: grayscale(0.5);
+  opacity: 0.45;
 }
 
 /* --------------------------------------------------------------- the boxes --
@@ -3280,9 +3737,12 @@ button {
   right: 0;
   left: 0;
   /* Where the source tanks end, and where inside the collecting tank the water
-     is delivered. Both are read off the stage positions above. */
-  top: 45.5%;
-  height: 13.5%;
+     is delivered. Read off the stage positions above - but off the tanks in the
+     picture, not off the boxes they are drawn in: tank.png carries transparent
+     margin at both ends, so the glass stops well inside its own element and a
+     pipe run to the element's edge stops short of the tank by that margin. */
+  top: 33%;
+  height: 34%;
   opacity: 0;
   overflow: visible;
   pointer-events: none;
@@ -3330,29 +3790,29 @@ button {
    what the eye reads is a round tube - which is the one way to shade this: see
    the pipework block in pages.js for why a gradient cannot. */
 .screen--tank-flow .pipe-branch__body {
-  stroke: #0f8dc6;
+  stroke: #d76d10;
   stroke-width: var(--pipe);
 }
 
 .screen--tank-flow .pipe-branch__sheen {
-  stroke: #3cc7f5;
+  stroke: #ffad2f;
   stroke-width: calc(var(--pipe) * 0.66);
 }
 
 .screen--tank-flow .pipe-branch__gloss {
-  stroke: rgba(255, 255, 255, 0.88);
+  stroke: rgba(255, 239, 174, 0.92);
   stroke-width: calc(var(--pipe) * 0.2);
 }
 
 /* The water on its way through: dashed, so the movement has something to be
    seen in, and the cyan the top of a water band is drawn in. */
 .screen--tank-flow .pipe-branch__flow {
-  stroke: rgba(255, 255, 255, 0.95);
+  stroke: rgba(255, 239, 154, 0.98);
   stroke-width: calc(var(--pipe) * 0.46);
   stroke-dasharray: 15 13;
   stroke-dashoffset: 0;
   opacity: 0;
-  filter: drop-shadow(0 0 6px rgba(190, 245, 255, 0.9));
+  filter: drop-shadow(0 0 6px rgba(255, 183, 53, 0.92));
 }
 
 .screen--tank-flow .pipe-branch.is-flowing .pipe-branch__flow {
@@ -3363,7 +3823,7 @@ button {
 /* A run that has been used keeps a trace of the water in it, so at the end of
    the experiment the board still shows which way the water went. */
 .screen--tank-flow .pipe-branch.is-used .pipe-branch__sheen {
-  stroke: #7ee0ff;
+  stroke: #ffc853;
 }
 
 /* ---------------------------------------------------------------- taps --
@@ -3423,6 +3883,8 @@ button {
 .screen--tank-flow .tank-lab[data-stage="combine"] .tank-valve,
 .screen--tank-flow .tank-lab[data-stage="complete"] .tank-valve {
   opacity: 1;
+  /* Still centred on the pipe it sits astride - the left-edge anchoring below
+     belongs to the answer entry, not to the taps. */
   transform: translate(-50%, -50%) scale(1);
   visibility: visible;
   transition-delay: 0.34s, 0.34s, 0s;
@@ -3516,10 +3978,15 @@ button {
   transform: scale(1.08);
 }
 
+/* Focus has to be visible, but a rectangle drawn round a flower-shaped tap
+   reads as a stray box floating on the pipework. The glow follows the tap's own
+   outline instead, so it is unmistakably this control that is focused without
+   putting a shape on the board that belongs to nothing. */
 .screen--tank-flow .tank-valve:focus-visible {
-  outline: 4px solid rgba(255, 196, 71, 0.85);
-  outline-offset: 2px;
-  border-radius: 18px;
+  outline: none;
+  filter:
+    drop-shadow(0 0 3px rgba(255, 214, 51, 1))
+    drop-shadow(0 0 10px rgba(255, 196, 71, 0.9));
 }
 
 /* Turned, and the rocking stopped. Thirty degrees rather than ninety: the

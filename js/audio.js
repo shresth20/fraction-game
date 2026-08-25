@@ -1,4 +1,4 @@
-/* ===========================================================================
+﻿/* ===========================================================================
    audio.js - every sound the game makes.
 
    Three kinds of sound, deliberately kept apart:
@@ -21,6 +21,7 @@ window.GameAudio = (function buildAudio() {
 
   const prompt = document.querySelector("[data-prompt-audio]");
   const themeMusic = document.querySelector("[data-theme-music]");
+  const clickSound = document.querySelector("[data-click-sound]");
   const correctSound = document.querySelector("[data-correct-sound]");
   const wrongSound = document.querySelector("[data-wrong-sound]");
   const confettiSound = document.querySelector("[data-confetti-sound]");
@@ -242,6 +243,14 @@ window.GameAudio = (function buildAudio() {
 
   /* ------------------------------------------------------------- effects -- */
 
+  /* The tap itself. Deliberately not one of `effects`: a tap is answered a
+     moment later by a verdict, and `correct()` and `wrong()` both clear the
+     effects before they play - which would cut off the very tap that set them
+     off. Quiet, because it happens more often than anything else here. */
+  function click(volume = 0.32) {
+    playClip(clickSound, volume);
+  }
+
   function correct(volume = 0.55) {
     stopEffects();
     playClip(correctSound, volume);
@@ -281,6 +290,7 @@ window.GameAudio = (function buildAudio() {
     prime,
     tone,
     stopEffects,
+    click,
     duckTheme,
     setPromptSource,
     waitForPrompt,

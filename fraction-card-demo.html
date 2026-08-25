@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fraction card</title>
+
+    <!-- The component is one stylesheet and one script. Nothing else here is
+         part of it - the rest of this page is the demo around it. -->
+    <link rel="stylesheet" href="css/fraction-card.css" />
+
+    <style>
+      /* ---- demo page only, not part of the component ---------------------- */
+      body {
+        margin: 0;
+        padding: 40px 24px 64px;
+        background: #eaf6ff;
+        color: #234;
+        font-family: "Nunito", "Trebuchet MS", sans-serif;
+      }
+
+      h1 { margin: 0 0 4px; font-size: 26px; }
+      h2 { margin: 40px 0 14px; font-size: 17px; font-weight: 800; color: #46647a; }
+      p.note { margin: 0 0 8px; max-width: 62ch; color: #4a6478; line-height: 1.5; }
+
+      .row {
+        display: flex;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 28px;
+      }
+
+      /* The component takes its size from whatever box it is put in, so the
+         demo sets a width per slot and the card fills it. */
+      .slot { width: 200px; }
+      .slot figcaption {
+        margin-top: 12px;
+        color: #5b7d92;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .sizes { align-items: flex-end; }
+      .sizes .slot--140 { width: 140px; }
+      .sizes .slot--180 { width: 180px; }
+      .sizes .slot--220 { width: 220px; }
+      .sizes .slot--300 { width: 300px; }
+      .sizes .slot--400 { width: 400px; }
+    </style>
+  </head>
+
+  <body>
+    <h1>Fraction card</h1>
+    <p class="note">
+      One component. Every size inside it is a share of its own width, so the
+      only thing a page has to decide is how wide the card should be.
+    </p>
+
+    <h2>The default: 3/4</h2>
+    <div class="row" id="default-example"></div>
+
+    <h2>Other values</h2>
+    <p class="note">
+      One and two digit numbers alike stay centred on the same axis - the widest
+      of the three rows sets the column and the other two centre inside it.
+    </p>
+    <div class="row" id="value-examples"></div>
+
+    <h2>Every size it has to work at</h2>
+    <div class="row sizes" id="size-examples"></div>
+
+    <h2>States</h2>
+    <p class="note">
+      Hover and press any card. The last three are the game states, set by
+      adding a class.
+    </p>
+    <div class="row" id="state-examples"></div>
+
+    <script src="js/fraction-card.js"></script>
+    <script>
+      /* -------------------------------------------------------------------
+         This is the whole interface. Give it a numerator and a denominator;
+         everything else is optional.
+
+           FractionCard.create({ numerator: 3, denominator: 4 })
+           FractionCard.html({ numerator: 3, denominator: 4, size: 260 })
+           FractionCard.update(card, 5, 8)
+         ------------------------------------------------------------------- */
+
+      function slot(parent, card, caption, className) {
+        const figure = document.createElement("figure");
+        figure.className = `slot ${className || ""}`;
+        figure.style.margin = "0";
+        figure.append(card);
+        if (caption) {
+          const label = document.createElement("figcaption");
+          label.textContent = caption;
+          figure.append(label);
+        }
+        parent.append(figure);
+      }
+
+      // 1. The default example.
+      slot(
+        document.getElementById("default-example"),
+        FractionCard.create({ numerator: 3, denominator: 4 }),
+        "3/4",
+      );
+
+      // 2. Three more, built from data rather than written out.
+      const values = [
+        { numerator: 1, denominator: 2 },
+        { numerator: 2, denominator: 3 },
+        { numerator: 5, denominator: 8 },
+        { numerator: 7, denominator: 10 },
+        { numerator: 12, denominator: 15 },
+      ];
+
+      const valueRow = document.getElementById("value-examples");
+      values.forEach((value) => {
+        slot(valueRow, FractionCard.create(value), `${value.numerator}/${value.denominator}`);
+      });
+
+      // 3. The same card at every width it has to survive.
+      const sizeRow = document.getElementById("size-examples");
+      [140, 180, 220, 300, 400].forEach((width) => {
+        slot(
+          sizeRow,
+          FractionCard.create({ numerator: 3, denominator: 4 }),
+          `${width}px`,
+          `slot--${width}`,
+        );
+      });
+
+      // 4. The states, so all three can be seen at once.
+      const stateRow = document.getElementById("state-examples");
+      [
+        ["", "default"],
+        ["is-selected", "selected"],
+        ["is-correct", "correct"],
+        ["is-wrong", "wrong"],
+      ].forEach(([className, caption]) => {
+        slot(
+          stateRow,
+          FractionCard.create({ numerator: 3, denominator: 4, className }),
+          caption,
+        );
+      });
+
+      // Picking one card deselects the rest, which is what an answer row does.
+      document.addEventListener("click", (event) => {
+        const card = event.target.closest(".fraction-card");
+        if (!card || !stateRow.contains(card)) return;
+        [...stateRow.querySelectorAll(".fraction-card")].forEach((other) => {
+          other.classList.toggle("is-selected", other === card);
+        });
+      });
+    </script>
+  </body>
+</html>

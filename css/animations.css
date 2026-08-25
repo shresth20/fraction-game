@@ -9,22 +9,17 @@
 
    Contents
      1. start screen
-     2. page and card entrances
-     3. the melon
-     4. answer moments
-     5. the counting lesson
-     6. tank lab
-     7. rewards
-     8. reduced motion
+     2. the wind
+     3. page and card entrances
+     4. the melon
+     5. answer moments
+     6. the counting lesson
+     7. tank lab
+     8. rewards
+     9. reduced motion
    ======================================================================== */
 
 /* ========================================================= 1. start screen */
-
-@keyframes melon-hover {
-  0%,
-  100% { transform: translateY(0) rotate(-4deg); }
-  50% { transform: translateY(-14px) rotate(4deg); }
-}
 
 @keyframes start-dot-bounce {
   0%,
@@ -37,42 +32,135 @@
 @keyframes start-button-breathe {
   0%,
   100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-4px) scale(1.035); }
+  50% { transform: translateY(-6px) scale(1.04); }
 }
 
-/* ============================================ 2. page and card entrances = */
+/* The ring breathes against the button rather than with it - widest as the
+   button sits lowest - so the two read as a glow the button rests in. */
+@keyframes start-halo-pulse {
+  0%,
+  100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 0.9; transform: scale(1.06); }
+}
 
-/* The melon card arriving in the stacked layout: it is positioned by transform
-   there, so the entrance has to carry the centring with it. */
-@keyframes card-arrive {
+/* One shine crossing the face, then a long wait. The pause is inside the
+   keyframe rather than in the delay so it repeats between sweeps, not just
+   before the first one. */
+@keyframes start-sheen-sweep {
+  0% { transform: translateX(-160%) skewX(-18deg); }
+  38%,
+  100% { transform: translateX(460%) skewX(-18deg); }
+}
+
+/* ============================================================= 2. the wind =
+   How a leaf crosses the park, and how it turns over while it does. The
+   crossing is mostly sideways with a slow drift downwards, and the height
+   rises and dips on the way - it is a leaf carried on gusts, not one falling.
+   ======================================================================== */
+
+@keyframes leaf-drift {
+  0% { opacity: 0; transform: translate(0, 0); }
+  7% { opacity: var(--leaf-alpha); }
+  24% { transform: translate(27vw, 7vh); }
+  /* A gust catches it and it climbs a little before sinking again. */
+  38% { transform: translate(43vw, 3vh); }
+  57% { transform: translate(67vw, 15vh); }
+  72% { transform: translate(89vw, 11vh); }
+  93% { opacity: var(--leaf-alpha); }
+  100% { opacity: 0; transform: translate(127vw, 25vh); }
+}
+
+/* One full turn per cycle, so the loop closes on itself - 342deg is the same
+   angle as the -18deg it starts at. The squeeze at the quarter points is the
+   leaf turning edge-on to the wind. */
+@keyframes leaf-tumble {
+  0% { transform: rotate(-18deg) scaleX(1); }
+  25% { transform: rotate(72deg) scaleX(0.5); }
+  50% { transform: rotate(162deg) scaleX(1); }
+  75% { transform: rotate(252deg) scaleX(0.5); }
+  100% { transform: rotate(342deg) scaleX(1); }
+}
+
+/* The panel's two verdicts. Right lifts and swells - the movement of something
+   pleased with itself. Wrong shakes its head once and settles: no drop, no
+   flash, nothing that reads as a penalty. */
+@keyframes panel-verdict-pop {
+  0% { transform: translateY(0) scale(1); }
+  38% { transform: translateY(-8px) scale(1.05); }
+  70% { transform: translateY(2px) scale(0.99); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* Confirm pressed with nothing written in. Small on purpose - it is a reminder,
+   not a refusal, and the answer boxes are what moves rather than the pad. */
+@keyframes entry-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  55% { transform: translateX(5px); }
+  80% { transform: translateX(-3px); }
+}
+
+@keyframes panel-verdict-shake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-11px) rotate(-0.6deg); }
+  38% { transform: translateX(9px) rotate(0.6deg); }
+  58% { transform: translateX(-6px); }
+  78% { transform: translateX(4px); }
+}
+
+/* Section 2's question folding into the board that carries the fraction for the
+   rest of the level. It drops on its vines like section 1's does, but shorter -
+   this one is a reminder arriving, not a level opening. */
+@keyframes hint-board-drop {
   0% {
     opacity: 0;
-    transform: translate(-50%, -42%) scale(0.45) rotate(-7deg);
+    transform: translateY(-150%) rotate(-2.5deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.45);
   }
-  68% {
+  /* Visible well before it lands, so the fall is watched rather than arrived at. */
+  14% { opacity: 1; }
+  42% {
+    transform: translateY(5%) rotate(2deg);
+    animation-timing-function: cubic-bezier(0.3, 0.5, 0.4, 1);
+  }
+  62% {
+    transform: translateY(-2.6%) rotate(-1.3deg);
+    animation-timing-function: ease-in-out;
+  }
+  79% {
+    transform: translateY(1.2%) rotate(0.7deg);
+    animation-timing-function: ease-in-out;
+  }
+  91% {
+    transform: translateY(-0.5%) rotate(-0.3deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg); }
+}
+
+/* ============================================ 3. page and card entrances = */
+
+/* BOARD.png rests on the picnic cloth, so it grows into the scene rather than
+   falling from above. A tiny turn and soft blur make the reveal visible, while
+   the restrained overshoot keeps the frame feeling solid instead of rubbery. */
+@keyframes board-bloom {
+  0% {
+    opacity: 0;
+    filter: blur(5px) brightness(1.12);
+    transform: scale(0.78) rotate(-2.4deg);
+  }
+  66% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.04) rotate(2deg);
+    filter: blur(0) brightness(1.04);
+    transform: scale(1.035) rotate(0.7deg);
+  }
+  84% {
+    transform: scale(0.988) rotate(-0.25deg);
   }
   100% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1) rotate(0deg);
-  }
-}
-
-/* The same arrival for the side-by-side layout, where the card sits in a grid
-   column and needs no centring transform. */
-@keyframes card-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.5) rotate(-7deg);
-  }
-  68% {
-    opacity: 1;
-    transform: scale(1.04) rotate(2deg);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
+    filter: none;
+    transform: scale(1) rotate(0);
   }
 }
 
@@ -94,7 +182,7 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* ============================================================= 3. the melon */
+/* ============================================================= 4. the melon */
 
 @keyframes melon-pop {
   0% {
@@ -140,7 +228,7 @@
   }
 }
 
-/* ======================================================= 4. answer moments =
+/* ======================================================= 5. answer moments =
    Right and wrong both get a movement of their own, so the answer is legible
    before any text is read.
    ======================================================================== */
@@ -169,6 +257,20 @@
   80% { transform: translateX(5px); }
 }
 
+/* A stone tablet answering for a wrong pair. It is struck rather than wobbled:
+   a hard jolt, a dip as the weight of it drops, and a shudder settling out -
+   the movement of something solid taking a knock. */
+@keyframes stone-jolt {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  12% { transform: translate(-9px, 3px) rotate(-1.8deg) scale(0.975); }
+  26% { transform: translate(8px, 5px) rotate(1.5deg) scale(0.985); }
+  42% { transform: translate(-6px, 2px) rotate(-1deg) scale(1); }
+  58% { transform: translate(5px, 3px) rotate(0.7deg) scale(0.995); }
+  74% { transform: translate(-3px, 1px) rotate(-0.4deg) scale(1); }
+  88% { transform: translate(2px, 0) rotate(0.2deg) scale(1); }
+  100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+
 @keyframes card-shake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-10px) rotate(-1.5deg); }
@@ -177,7 +279,7 @@
   80% { transform: translateX(5px); }
 }
 
-/* ==================================================== 5. counting lesson = */
+/* ==================================================== 6. counting lesson = */
 
 @keyframes lesson-enter {
   from { opacity: 0; transform: translateX(30px) scale(0.98); }
@@ -206,7 +308,7 @@
   to { opacity: 1; transform: scaleX(1); }
 }
 
-/* ============================================================ 6. tank lab = */
+/* ============================================================ 7. tank lab = */
 
 @keyframes tank-bubbles {
   0%, 100% { opacity: 0.72; transform: translateY(4px); }
@@ -243,7 +345,16 @@
   50% { transform: translateY(-4px) scale(1.08); }
 }
 
-/* ============================================================= 7. rewards = */
+/* ============================================================= 8. rewards = */
+
+/* One ring of light opening across the board as the confetti is thrown. It
+   goes out fast and thins as it widens, so it reads as a pulse the screen gives
+   off rather than a circle drawn on it. */
+@keyframes celebration-wave {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.1); }
+  14% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
+}
 
 @keyframes confetti-fall {
   to {
@@ -293,7 +404,7 @@
   50% { filter: brightness(1.12); transform: scale(1.015); }
 }
 
-/* ====================================================== 8. reduced motion =
+/* ====================================================== 9. reduced motion =
    Movements are collapsed rather than removed. Everything still runs, and
    still fires the events the game waits on, but it arrives immediately - so a
    child who has asked for less motion sees the same game, not a broken one.
@@ -310,5 +421,19 @@
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
+  }
+
+  /* The wind is the one thing collapsing cannot rescue: it is decoration with
+     no end state to arrive at, and at 0.01ms it would loop forever for nothing.
+     A child who asked for less motion gets a still park. */
+  .ambience {
+    display: none;
+  }
+
+  /* The instruction panel arrives rather than slides: the fade is collapsed
+     with everything else above, and this takes the travel out of it, so it is
+     simply there once it is shown. */
+  .prompt-banner {
+    transform: none;
   }
 }

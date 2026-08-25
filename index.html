@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#eaf8ff" />
     <link rel="icon" href="data:," />
-    <title>Fractions</title>
+    <title>Fraction Adventure</title>
     <!-- Both faces are self-hosted and declared in style.css: Lilita One for
          titles, Nunito for everything that is read. Preloaded because the
          start screen holds the game until the fonts are in. -->
@@ -26,8 +26,15 @@
       crossorigin
       href="assets/fonts/nunito/nunito-variablefont_wght.ttf"
     />
+    <!-- The title art is the whole start screen, so it is wanted before the
+         first paint rather than after it. -->
+    <link rel="preload" as="image" href="assets/images/banner.png" />
     <!-- Order matters: animations.css and responsive.css both override
          style.css, so both come after it. -->
+    <!-- The fraction card is a component of its own, so it loads before the
+         game's stylesheet and the game can override it rather than the other
+         way round. It is also usable on its own - see fraction-card-demo.html. -->
+    <link rel="stylesheet" href="css/fraction-card.css" />
     <link rel="stylesheet" href="css/style.css" />
     <link rel="stylesheet" href="css/animations.css" />
     <link rel="stylesheet" href="css/responsive.css" />
@@ -37,11 +44,11 @@
          voice clip, and it collects the one tap browsers insist on before any
          audio may play, so the spoken prompt is heard from level one. -->
     <div class="start-screen" data-start-screen>
-      <div class="start-screen__panel">
-        <span class="start-screen__melon" aria-hidden="true">&#127817;</span>
-        <h1 class="start-screen__title">Fractions</h1>
-        <p class="start-screen__tagline">Learn fractions one slice at a time</p>
+      <!-- The title art carries the wordmark and the tagline, so the heading
+           here is for screen readers and the page title only. -->
+      <h1 class="sr-only">Fraction Adventure - learn fractions one slice at a time</h1>
 
+      <div class="start-screen__cue">
         <p class="start-screen__loading" data-start-loading>
           <span class="start-dot" aria-hidden="true"></span>
           <span class="start-dot" aria-hidden="true"></span>
@@ -50,7 +57,8 @@
         </p>
 
         <button class="start-button" type="button" data-start-button disabled>
-          Tap to begin
+          <span class="start-button__label">Start</span>
+          <span class="start-button__sheen" aria-hidden="true"></span>
         </button>
       </div>
     </div>
@@ -73,11 +81,53 @@
     <div class="confetti" data-confetti aria-hidden="true"></div>
     <div class="mini-bursts" data-mini-bursts aria-hidden="true"></div>
 
+    <!-- The breeze. A handful of leaves blowing across the park the game is
+         set in - mounted once beside the reward layers, so the wind carries on
+         through page changes instead of restarting with every level. It is part
+         of the background and stays there: style.css keeps the whole layer
+         behind every card and panel, and blind to the pointer.
+
+         The leaf is drawn once as a <symbol> and each leaf on the wind is a
+         <use> of it, tinted by `color`; sizes, speeds and how far into its
+         crossing each one starts are set per leaf in style.css. -->
+    <div class="ambience" aria-hidden="true">
+      <svg class="ambience__stencil" focusable="false">
+        <symbol id="leaf-shape" viewBox="0 0 24 30">
+          <path
+            fill="currentColor"
+            d="M12 1.2C19.4 7.6 22 15.6 12 28.8 2 15.6 4.6 7.6 12 1.2Z"
+          />
+          <path
+            fill="none"
+            stroke="rgba(20, 62, 14, 0.32)"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            d="M12 4.4V25.6"
+          />
+          <path
+            fill="none"
+            stroke="rgba(20, 62, 14, 0.24)"
+            stroke-width="1"
+            stroke-linecap="round"
+            d="M12 10.6 16.9 6.7M12 10.6 7.1 6.7M12 17.6 17.7 13M12 17.6 6.3 13"
+          />
+        </symbol>
+      </svg>
+
+      <span class="leaf leaf--one"><svg><use href="#leaf-shape" /></svg></span>
+      <span class="leaf leaf--two"><svg><use href="#leaf-shape" /></svg></span>
+      <span class="leaf leaf--three"><svg><use href="#leaf-shape" /></svg></span>
+      <span class="leaf leaf--four"><svg><use href="#leaf-shape" /></svg></span>
+      <span class="leaf leaf--five"><svg><use href="#leaf-shape" /></svg></span>
+      <span class="leaf leaf--six"><svg><use href="#leaf-shape" /></svg></span>
+    </div>
+
     <!-- Game audio. The theme loops from the first tap onwards; the answer clips
          are fired by app.js. The narration element is empty on purpose - app.js
          points it at whichever clip the current page asks for. -->
     <audio data-prompt-audio preload="auto"></audio>
     <audio data-theme-music preload="auto" loop src="assets/audio/ThemeMusic.ogg"></audio>
+    <audio data-click-sound preload="auto" src="assets/audio/button-click.ogg"></audio>
     <audio data-correct-sound preload="auto" src="assets/audio/correct-answer.ogg"></audio>
     <audio data-wrong-sound preload="auto" src="assets/audio/incorrect-answer.ogg"></audio>
     <audio data-confetti-sound preload="auto" src="assets/audio/confetti-sound.ogg"></audio>
@@ -86,6 +136,7 @@
     <!-- Load order is the dependency order: pages (content), then the two
          services it feeds, then the orchestrator that drives all of them. -->
     <script src="js/anime.min.js"></script>
+    <script src="js/fraction-card.js"></script>
     <script src="js/pages.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/animations.js"></script>

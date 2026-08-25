@@ -1,4 +1,4 @@
-/* ===========================================================================
+﻿/* ===========================================================================
    pages.js - every page of the game, and the markup each one is built from.
 
    This file is the content layer. It holds no game logic and touches no live
@@ -256,16 +256,21 @@ window.GamePages = (function buildPages() {
         const isCorrect = option.endsWith("*");
         const value = isCorrect ? option.slice(0, -1) : option;
         const [top, bottom] = value.split("/");
-        return `
-          <button class="answer answer--${ACCENT_COLORS[index]}" type="button" style="--i: ${index}" data-value="${value}"${isCorrect ? ' data-correct="true"' : ""}>
-            <span class="sr-only">${fractionWords(Number(top), Number(bottom))}</span>
-            <span class="fraction" aria-hidden="true">
-              <span class="fraction__top">${top}</span>
-              <span class="fraction__bottom">${bottom}</span>
-            </span>
-            <span class="answer__icon" aria-hidden="true"></span>
-          </button>
-        `;
+        /* The card itself is the shared component - see css/fraction-card.css.
+           What this adds is only what makes it an answer in this game: the
+           value it stands for, whether it is the right one, and its place in
+           the deal-in order. */
+        return FractionCard.html({
+          numerator: top,
+          denominator: bottom,
+          className: "answer",
+          label: fractionWords(Number(top), Number(bottom)),
+          attrs: {
+            style: `--i: ${index}`,
+            "data-value": value,
+            ...(isCorrect ? { "data-correct": "true" } : {}),
+          },
+        });
       })
       .join("");
   }
@@ -339,10 +344,7 @@ window.GamePages = (function buildPages() {
   function footerMarkup(page) {
     const wayOn = page.isLastPage
       ? `<button class="replay-button" type="button" data-replay disabled>Play again</button>`
-      : `<button class="lesson-next" type="button" data-lesson-next disabled>
-           <span>Next</span>
-           <span class="lesson-next__arrow" aria-hidden="true">&rarr;</span>
-         </button>`;
+      : `<button class="lesson-next" type="button" data-lesson-next disabled>Next</button>`;
 
     return `
       <footer class="page-footer">
@@ -356,9 +358,29 @@ window.GamePages = (function buildPages() {
 
   // What every markup builder below returns: the two bands, and the board the
   // page type wrote, between them.
-  function pageMarkup(page, body) {
+  /* The instruction panel, and the row it stands in. Every page hands its own
+     sentence to this and nothing else: the panel is one component in one place
+     - the top of the screen, centred across the whole of it - so wherever the
+     child is in the game, what they are being asked is in the same place and
+     looks the same. `promptInner` is the sentence, which section 2 needs to be
+     more than text: it puts the fraction being hunted for inside the words. */
+  function promptRowMarkup(promptInner) {
+    if (!promptInner) return "";
+    return `
+      <div class="page-prompt">
+        <div class="prompt-banner" data-prompt-banner>
+          <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+          <h1 class="prompt-title">${promptInner}</h1>
+          <span class="prompt-rays" aria-hidden="true">&#10022;</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function pageMarkup(page, body, promptInner) {
     return `
       ${headerMarkup(page)}
+      ${promptRowMarkup(promptInner)}
       <div class="page-body">${body}</div>
       ${footerMarkup(page)}
     `;
@@ -371,29 +393,28 @@ window.GamePages = (function buildPages() {
       page,
       `
       <div class="picture-card" data-picture-card>
-        <span class="spark spark--one" aria-hidden="true">&#10022;</span>
-        <span class="spark spark--two" aria-hidden="true">&#10022;</span>
-        <svg
-          class="watermelon"
-          viewBox="0 0 420 420"
-          role="img"
-          aria-labelledby="watermelon-title watermelon-description"
-        >
-          <title id="watermelon-title" data-melon-title>A watermelon divided into ${numberWord(page.total)} slices</title>
-          <desc id="watermelon-description" data-melon-desc>${numberWord(page.filled)} of the ${numberWord(page.total)} equal slices are colored.</desc>
-          ${MELON_DEFS}
-          <!-- Rebuilt from the level record; see melonMarkup() above. -->
-          <g data-melon-body filter="url(#softShadow)">${melonMarkup(layout)}</g>
-        </svg>
+        <!-- BOARD.png is a freestanding square display board. The wrapper owns
+             its soft reveal while the watermelon appears independently inside
+             the cream panel, so neither animation distorts the artwork. -->
+        <div class="drop-board">
+          <span class="spark spark--one" aria-hidden="true">&#10022;</span>
+          <span class="spark spark--two" aria-hidden="true">&#10022;</span>
+          <svg
+            class="watermelon"
+            viewBox="0 0 420 420"
+            role="img"
+            aria-labelledby="watermelon-title watermelon-description"
+          >
+            <title id="watermelon-title" data-melon-title>A watermelon divided into ${numberWord(page.total)} slices</title>
+            <desc id="watermelon-description" data-melon-desc>${numberWord(page.filled)} of the ${numberWord(page.total)} equal slices are colored.</desc>
+            ${MELON_DEFS}
+            <!-- Rebuilt from the level record; see melonMarkup() above. -->
+            <g data-melon-body filter="url(#softShadow)">${melonMarkup(layout)}</g>
+          </svg>
+        </div>
       </div>
 
       <div class="quiz-content" data-quiz-content>
-        <div class="prompt-banner" data-prompt-banner>
-          <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-          <h1 class="prompt-title">${page.prompt.text}</h1>
-          <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-        </div>
-
         <div class="answers" data-answers aria-label="Choose an answer">${answersMarkup(page.options)}</div>
 
         <p class="feedback" data-feedback aria-live="polite"></p>
@@ -422,7 +443,8 @@ window.GamePages = (function buildPages() {
           <span class="lesson-fraction-card__bottom" data-lesson-card-bottom>${page.total}</span>
         </div>
       </section>
-    `
+    `,
+      page.prompt.text
     );
   }
 
@@ -566,17 +588,6 @@ window.GamePages = (function buildPages() {
     return pageMarkup(
       page,
       `
-      <div class="prompt-banner" data-prompt-banner>
-        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-        <h1 class="prompt-title">
-          <span class="prompt-sentence">${page.prompt.text}</span>
-          <span class="target-fraction" aria-label="${fractionWords(Number(top), Number(bottom))}">
-            <span>${top}</span><span aria-hidden="true"></span><span>${bottom}</span>
-          </span>
-        </h1>
-        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-      </div>
-
       <div class="object-grid" data-object-grid role="group" aria-label="Picture fraction choices">
         ${dealtCards(page.cards).map(pictureCardMarkup).join("")}
       </div>
@@ -585,7 +596,13 @@ window.GamePages = (function buildPages() {
         <span class="feedback-panel__icon" data-feedback-icon aria-hidden="true"></span>
         <p data-feedback></p>
       </div>
-    `
+    `,
+      /* Section 2 asks its question with a fraction inside the sentence, so the
+         panel is handed markup rather than a string. */
+      `<span class="prompt-sentence">${page.prompt.text}</span>
+       <span class="target-fraction" aria-label="${fractionWords(Number(top), Number(bottom))}">
+         <span>${top}</span><span aria-hidden="true"></span><span>${bottom}</span>
+       </span>`
     );
   }
 
@@ -631,12 +648,6 @@ window.GamePages = (function buildPages() {
     return pageMarkup(
       page,
       `
-      <div class="prompt-banner" data-prompt-banner>
-        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-        <h1 class="prompt-title">${page.prompt.text}</h1>
-        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-      </div>
-
       <div
         class="pair-grid${page.cards.length > 4 ? " pair-grid--six" : ""}"
         data-pair-grid
@@ -650,55 +661,85 @@ window.GamePages = (function buildPages() {
         <span class="feedback-panel__icon" data-feedback-icon aria-hidden="true"></span>
         <p data-feedback></p>
       </div>
-    `
+    `,
+      page.prompt.text
     );
   }
 
   /* -------------------------------------------------------- tank lab art --
-     Section 4 needs one tank shell that can be reused at three different
-     water levels. The frame is SVG rather than a bitmap so it stays crisp as
-     the board rearranges itself, while the four water bands remain separate
-     DOM nodes for the controller to drain and fill one equal part at a time.
+     Section 4 needs one tank that can be shown at three different water levels.
+     The glass is a photograph and the water is SVG drawn onto it, so the level
+     stays crisp as the board rearranges itself while the water bands remain
+     separate DOM nodes for the controller to drain and fill one equal part at
+     a time.
 
-     The tank is the whole of a station: no name plate above it and no state
-     chip beside it. Which tank is being asked about is said by the prompt
-     banner and shown by where the tank is standing - the one in the middle,
-     then the one on the left and the one on the right - so a label on each
-     would only repeat the sentence the child has just read. What a tank does
-     carry is its answer, once the answer is given: the fraction chip on its
-     right rim.
+     The tank carries no writing at all - no name plate above it, no state chip
+     beside it, and no fraction under it. Which tank is being asked about is
+     said by the prompt panel and shown by where the tank is standing; what is
+     in it is read off the dotted lines across the glass, by counting how many
+     of the equal parts the water has reached. That is the whole exercise, so
+     printing the answer beside it would be printing the answer.
      ---------------------------------------------------------------------- */
 
-  function compactFractionMarkup(top, bottom, className = "tank-fraction") {
-    return `
-      <span class="${className}" aria-label="${fractionWords(top, bottom)}">
-        <span>${top}</span>
-        <span class="${className}__line" aria-hidden="true"></span>
-        <span>${bottom}</span>
-      </span>
-    `;
-  }
+  /* The juice column, in its own coordinates: the transparent cavity inside
+     JAR.png and nothing else. Measured off that file (1024 x 1536) - the safe
+     interior runs x 205..819 and y 240..1400 - so the SVG below is 614 x 1160
+     and the stylesheet lays it behind the glass walls and rim.
 
-  /* One band per equal part, bottom-most first, each one the same 64 units
-     deep. Band 1 rests on the floor of the glass and every boundary between
-     two bands falls on a rib, so the water level and the equal parts the child
-     is counting can never disagree. */
+       .tank-unit__art   the whole jar, 1024 x 1536
+       .tank-visual      the juice, 614 x 1160, placed inside the jar
+
+     Everything the child counts is drawn in here, which is what keeps the juice
+     and the equal parts it is divided into from ever disagreeing. */
+  const TANK_COLUMN_W = 614;
+  const TANK_COLUMN_H = 1160;
+
+  /* One band per equal part, bottom-most first. Band 1 rests on the floor of
+     the glass and every boundary between two bands falls on a division line. */
   function tankWaterBands(tank) {
+    const bandHeight = TANK_COLUMN_H / tank.total;
+
     return Array.from({ length: tank.total }, (unused, offset) => {
       const band = offset + 1;
-      const y = 232 - offset * 64;
+      const y = TANK_COLUMN_H - band * bandHeight;
       const filledClass = band <= tank.filled ? " is-filled" : "";
+      const w = TANK_COLUMN_W;
       const bubbles = band % 2
-        ? `<circle cx="73" cy="${y + 38}" r="4" /><circle cx="139" cy="${y + 26}" r="3" />`
-        : `<circle cx="103" cy="${y + 34}" r="3.5" /><circle cx="151" cy="${y + 46}" r="2.5" />`;
+        ? `<circle cx="${round(w * 0.26)}" cy="${round(y + bandHeight * 0.6)}" r="14" />
+           <circle cx="${round(w * 0.68)}" cy="${round(y + bandHeight * 0.4)}" r="10" />`
+        : `<circle cx="${round(w * 0.42)}" cy="${round(y + bandHeight * 0.54)}" r="12" />
+           <circle cx="${round(w * 0.76)}" cy="${round(y + bandHeight * 0.72)}" r="9" />`;
 
       return `
         <g class="tank-water-band tank-water-band--${band}${filledClass}" data-water-band="${band}">
-          <rect class="tank-water-band__body" x="42" y="${y}" width="136" height="64" />
-          <path class="tank-water-band__wave" d="M42 ${y + 5} Q76 ${y - 2} 110 ${y + 5} T178 ${y + 5} V${y + 15} H42Z" />
+          <rect class="tank-water-band__body" x="0" y="${round(y)}" width="${w}" height="${round(bandHeight) + 1}" />
+          <path
+            class="tank-water-band__wave"
+            d="M0 ${round(y + 14)} Q${round(w * 0.25)} ${round(y - 10)} ${round(w * 0.5)} ${round(y + 14)} T${w} ${round(y + 14)} V${round(y + 52)} H0Z"
+          />
           <g class="tank-water-band__bubbles">${bubbles}</g>
         </g>
       `;
+    }).join("");
+  }
+
+  /* The equal parts, as a dotted rule on every boundary between two bands. This
+     is what the fraction is read off - four sections with one filled is a
+     quarter, and it is there to be counted whether the tank is empty or full,
+     which is why the lines are drawn over the water rather than under it. */
+  function tankDivisionLines(tank) {
+    const bandHeight = TANK_COLUMN_H / tank.total;
+
+    /* A line on every level from 1 up to the top of the measured column, so a
+       five-part tank is marked 1 2 3 4 5 and each has a badge to match.
+
+       The top line matters as much as the ones between: it says where the
+       measured capacity ends, so the sliver of glass above it is plainly not
+       one of the parts being counted. The floor of the tank is level 0 and gets
+       no line - the tank's own base already draws it. */
+    return Array.from({ length: tank.total }, (unused, offset) => {
+      const y = round(TANK_COLUMN_H - (offset + 1) * bandHeight);
+      return `<path d="M18 ${y}H${TANK_COLUMN_W - 18}" />`;
     }).join("");
   }
 
@@ -706,7 +747,7 @@ window.GamePages = (function buildPages() {
     const titleId = `${tank.id}-tank-title`;
     const descriptionId = `${tank.id}-tank-description`;
     const filledWords = tank.filled
-      ? `${numberWord(tank.filled)} of its ${numberWord(tank.total)} equal sections are filled`
+      ? `${numberWord(tank.filled)} of its ${numberWord(tank.total)} equal sections are filled with juice`
       : `all ${numberWord(tank.total)} equal sections are empty`;
 
     return `
@@ -715,64 +756,33 @@ window.GamePages = (function buildPages() {
         data-tank-unit="${tank.id}"
         data-fill="${tank.filled}"
       >
-        <div class="tank-unit__art">
-          <svg class="tank-visual" viewBox="0 20 220 310" role="img" aria-labelledby="${titleId} ${descriptionId}">
-            <title id="${titleId}">${tank.label}</title>
-            <desc id="${descriptionId}" data-tank-description="${tank.id}">A glass tank divided into ${numberWord(tank.total)} equal sections; ${filledWords}.</desc>
+        <div class="tank-unit__art" role="img" aria-labelledby="${titleId} ${descriptionId}">
+          <span class="sr-only" id="${titleId}">${tank.label}</span>
+          <span class="sr-only" id="${descriptionId}" data-tank-description="${tank.id}">A glass jar divided into ${numberWord(tank.total)} equal sections; ${filledWords}.</span>
+
+          <svg class="tank-visual" viewBox="0 0 ${TANK_COLUMN_W} ${TANK_COLUMN_H}" aria-hidden="true">
             <defs>
-              <linearGradient id="${tank.id}-glass" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#dff6ff" stop-opacity=".86" />
-                <stop offset=".16" stop-color="#ffffff" stop-opacity=".46" />
-                <stop offset=".52" stop-color="#9fdcff" stop-opacity=".22" />
-                <stop offset=".82" stop-color="#ffffff" stop-opacity=".62" />
-                <stop offset="1" stop-color="#65b7ed" stop-opacity=".76" />
-              </linearGradient>
               <linearGradient id="${tank.id}-water" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#24e4f4" />
-                <stop offset=".48" stop-color="#09bff1" />
-                <stop offset="1" stop-color="#087ee9" />
+                <stop offset="0" stop-color="#ffd85a" />
+                <stop offset=".48" stop-color="#ff9f1c" />
+                <stop offset="1" stop-color="#ef6411" />
               </linearGradient>
-              <linearGradient id="${tank.id}-shine" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stop-color="#fff" stop-opacity=".62" />
-                <stop offset=".22" stop-color="#fff" stop-opacity=".08" />
-                <stop offset=".68" stop-color="#fff" stop-opacity=".02" />
-                <stop offset=".86" stop-color="#fff" stop-opacity=".48" />
-                <stop offset="1" stop-color="#fff" stop-opacity=".1" />
-              </linearGradient>
-              <!-- The water is clipped to the inside of the glass, so the
-                   bottom band takes the curve of the tank's own corners. -->
+              <!-- The juice is clipped to the inside of the jar, so the
+                   bottom band takes the curve of the jar's own corners. -->
               <clipPath id="${tank.id}-water-clip">
-                <rect x="42" y="34" width="136" height="262" rx="22" />
+                <rect x="0" y="0" width="${TANK_COLUMN_W}" height="${TANK_COLUMN_H}" rx="70" />
               </clipPath>
             </defs>
-
-            <ellipse class="tank-shadow" cx="110" cy="314" rx="70" ry="10" />
-            <rect class="tank-shell" x="37" y="29" width="146" height="273" rx="30" fill="url(#${tank.id}-glass)" />
 
             <g class="tank-water" clip-path="url(#${tank.id}-water-clip)" fill="url(#${tank.id}-water)">
               ${tankWaterBands(tank)}
             </g>
 
-            <rect class="tank-glass-overlay" x="42" y="34" width="136" height="262" rx="22" fill="url(#${tank.id}-shine)" />
-            <!-- The equal parts, and the reason the page works: one rib on
-                 every boundary between two water bands. -->
-            <g class="tank-ribs">
-              <path d="M41 104H179" /><path d="M41 168H179" /><path d="M41 232H179" />
-            </g>
-            <path class="tank-highlight" d="M63 56V276" />
-            <rect class="tank-outline" x="37" y="29" width="146" height="273" rx="30" />
+            <!-- Over the water, not under it: the sections have to stay
+                 countable at every level the tank is filled to. -->
+            <g class="tank-ribs">${tankDivisionLines(tank)}</g>
           </svg>
         </div>
-
-        ${role === "source" ? `
-          <div class="tank-answer-chip" data-answer-chip="${tank.id}" aria-hidden="true">
-            ${compactFractionMarkup(tank.filled, tank.total, "tank-chip-fraction")}
-          </div>
-        ` : `
-          <div class="tank-collector-reading" data-collector-reading aria-label="The collecting tank is empty">
-            ${compactFractionMarkup(0, tank.total, "tank-chip-fraction")}
-          </div>
-        `}
       </article>
     `;
   }
@@ -792,6 +802,10 @@ window.GamePages = (function buildPages() {
 
   const KEYPAD_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
+  /* One of the two answer boxes. The `?` is a placeholder rather than a value,
+     so the box is genuinely empty until a digit is written into it - a real "?"
+     would have to be cleared before the first number could go in, and would be
+     read out as an answer by anything inspecting the field. */
   function fractionSlotMarkup(part, label) {
     return `
       <label class="tank-slot" data-slot="${part}">
@@ -802,6 +816,7 @@ window.GamePages = (function buildPages() {
           autocomplete="off"
           maxlength="2"
           pattern="[0-9]*"
+          placeholder="?"
           data-fraction-part="${part}"
           aria-label="${label}"
         />
@@ -818,19 +833,51 @@ window.GamePages = (function buildPages() {
      Drawn as the cards of the sections before it are drawn - ink border, card
      radius, one bar of shadow - so a number is plainly a thing to be moved,
      and the pad it sits in is the tank lab's own panel. */
+  /* Where every key is on the sheet. All twelve are cut out of one file -
+     assets/images/newnumberpad.png, 1536 x 1024 - so the pad is one download and
+     one material, and a key can never drift out of step with its neighbours.
+
+     Each entry is [x, y, width, height] in that file, measured off it. The
+     stylesheet turns those four numbers into a background crop; see the keypad
+     block in style.css for the arithmetic. */
+  const KEY_SPRITES = {
+    1: [702, 41, 180, 181],
+    2: [895, 41, 178, 180],
+    3: [1086, 41, 179, 181],
+    4: [702, 232, 180, 180],
+    5: [895, 232, 178, 180],
+    6: [1086, 232, 179, 180],
+    7: [702, 423, 180, 180],
+    8: [895, 423, 178, 180],
+    9: [1086, 423, 179, 180],
+    0: [895, 614, 178, 176],
+    erase: [1287, 137, 232, 230],
+    confirm: [1287, 393, 232, 228],
+  };
+
+  function spriteVars(name) {
+    const [x, y, width, height] = KEY_SPRITES[name];
+    return `--sx:${x}; --sy:${y}; --sw:${width}; --sh:${height}`;
+  }
+
+  /* The pad: three columns and four rows, laid out the way a number pad always
+     is, so it needs no explaining. The numbers are printed on the keys in the
+     art, which is why nothing here writes them out - the label is for a screen
+     reader, which cannot see them.
+
+     The bottom row is delete, zero, confirm. Confirm is a submit button rather
+     than a scripted one, so the form it stands in answers it; see the entry's
+     submit handler in app.js. */
   function keypadMarkup(tank) {
-    const keys = KEYPAD_DIGITS.map(
-      (digit) => `
+    const digitKey = (digit) => `
         <button
-          class="tank-key"
+          class="tank-key tank-key--digit"
           type="button"
+          style="${spriteVars(digit)}"
           data-key-digit="${digit}"
-          aria-label="Write ${digit}"
-        >
-          <span class="tank-key__face">${digit}</span>
-        </button>
-      `,
-    ).join("");
+          aria-label="Number ${digit}"
+        ></button>
+      `;
 
     return `
       <div
@@ -839,18 +886,22 @@ window.GamePages = (function buildPages() {
         role="group"
         aria-label="Number pad for ${tank.label}. Drag a number onto a box, or press it to write it in the highlighted box."
       >
-        ${keys}
+        ${KEYPAD_DIGITS.slice(0, 9).map(digitKey).join("")}
         <button
           class="tank-key tank-key--erase"
           type="button"
+          style="${spriteVars("erase")}"
           data-key-erase
-          aria-label="Erase the highlighted box"
-        >
-          <svg class="tank-key__erase" viewBox="0 0 26 20" aria-hidden="true">
-            <path class="tank-key__erase-tag" d="M9.4 1.6H22.6A2.4 2.4 0 0 1 25 4v12a2.4 2.4 0 0 1-2.4 2.4H9.4L1.4 10Z" />
-            <path class="tank-key__erase-cross" d="M13 7.1 18.6 12.9M18.6 7.1 13 12.9" />
-          </svg>
-        </button>
+          aria-label="Delete last digit"
+        ></button>
+        ${digitKey("0")}
+        <button
+          class="tank-key tank-key--confirm"
+          type="submit"
+          style="${spriteVars("confirm")}"
+          data-key-confirm
+          aria-label="Confirm answer"
+        ></button>
       </div>
     `;
   }
@@ -859,6 +910,11 @@ window.GamePages = (function buildPages() {
     return `
       <form class="tank-entry" data-tank-entry="${tank.id}" novalidate>
         <div class="tank-entry__row">
+          <!-- No words on the boxes, and no scale up the side of the glass.
+               Which number goes where is said by where the boxes are - the top
+               one sits over the rule - and this page carries no written
+               guidance beyond the sentence the banner opens with. Both boxes
+               keep their labels for a screen reader, which cannot see either. -->
           <div class="tank-fraction-input" role="group" aria-label="Fraction for ${tank.label}">
             ${fractionSlotMarkup("top", "Numerator, filled sections")}
             <span class="tank-fraction-input__line" aria-hidden="true"></span>
@@ -942,9 +998,9 @@ window.GamePages = (function buildPages() {
       <svg class="tank-valve__art" viewBox="0 0 110 170" aria-hidden="true">
         <defs>
           <linearGradient id="valve-pipe-${id}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#8ce6ff" />
-            <stop offset=".34" stop-color="#3cc7f5" />
-            <stop offset="1" stop-color="#128cc4" />
+            <stop offset="0" stop-color="#ffd864" />
+            <stop offset=".34" stop-color="#ffad2f" />
+            <stop offset="1" stop-color="#d76d10" />
           </linearGradient>
           <linearGradient id="valve-flange-${id}" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stop-color="#9d9dff" />
@@ -1004,7 +1060,7 @@ window.GamePages = (function buildPages() {
     const [left, right] = page.sources;
     const collector = {
       id: "collector",
-      label: "Collecting tank",
+      label: "Collecting jar",
       filled: 0,
       total: left.total,
     };
@@ -1012,12 +1068,6 @@ window.GamePages = (function buildPages() {
     return pageMarkup(
       page,
       `
-      <div class="prompt-banner" data-prompt-banner>
-        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-        <h1 class="prompt-title">${page.prompt.text}</h1>
-        <span class="prompt-rays" aria-hidden="true">&#10022;</span>
-      </div>
-
       <div class="tank-lab" data-tank-lab data-stage="tank-a">
         <div class="tank-scene" data-tank-scene>
           <svg class="pipe-network" viewBox="0 0 1000 620" preserveAspectRatio="none" aria-hidden="true">
@@ -1047,7 +1097,7 @@ window.GamePages = (function buildPages() {
             type="button"
             data-tank-tap="a"
             title="Open the left tap"
-            aria-label="Open the left tank's tap"
+            aria-label="Open Jar A's tap"
             disabled
           >
             ${valveMarkup("a")}
@@ -1057,7 +1107,7 @@ window.GamePages = (function buildPages() {
             type="button"
             data-tank-tap="b"
             title="Open the right tap"
-            aria-label="Open the right tank's tap"
+            aria-label="Open Jar B's tap"
             disabled
           >
             ${valveMarkup("b")}
@@ -1067,6 +1117,7 @@ window.GamePages = (function buildPages() {
         <p class="sr-only" data-tank-live aria-live="polite" aria-atomic="true"></p>
       </div>
     `,
+      page.prompt.text
     );
   }
 
@@ -1093,7 +1144,7 @@ window.GamePages = (function buildPages() {
   /* The opening line of the banner section 4 rewrites as it goes, and the only
      one of the three steps that has a voice behind it. */
   const TANK_FRACTION_PROMPT = {
-    text: "What fraction of this tank is filled?",
+    text: "What fraction of this jar is filled?",
     audio: "assets/audio/What fraction of the tank is filled.mp3",
   };
 
@@ -1381,17 +1432,24 @@ window.GamePages = (function buildPages() {
     {
       id: "section-04",
       title: "Section 4",
-      name: "Combine fractions with water",
+      name: "Combine fractions with juice",
       levels: [
-        // This guided experiment intentionally uses four-band tanks throughout:
-        // 1/4 from Tank A + 2/4 from Tank B = 3/4 in the collecting tank.
+        /* This guided experiment uses five-band tanks throughout:
+           2/5 from Tank A + 1/5 from Tank B = 3/5 in the collecting tank.
+
+           `total` and `filled` are the only place any of that is written down.
+           The dashed lines across the glass, the water standing behind them and
+           the answer the entry is checked against are all read from these two
+           numbers - so a level that says five parts cannot draw four, and the
+           water can never disagree with the fraction it is asking for. Change
+           the numbers here and the tank follows. */
         {
           id: "s04-l01",
           type: "tankFlow",
           prompt: TANK_FRACTION_PROMPT,
           sources: [
-            { id: "a", label: "Tank A", filled: 1, total: 4 },
-            { id: "b", label: "Tank B", filled: 2, total: 4 },
+            { id: "a", label: "Jar A", filled: 2, total: 5 },
+            { id: "b", label: "Jar B", filled: 1, total: 5 },
           ],
         },
       ],
@@ -1866,7 +1924,6 @@ window.GamePages = (function buildPages() {
             <feDropShadow dx="0" dy="9" stdDeviation="6" flood-color="#78501e" flood-opacity=".24" />
           </filter>
         </defs>
-        <ellipse cx="160" cy="207" rx="112" ry="17" fill="#b6dce9" opacity=".7" />
         <g filter="url(#sandwichShadow)">
           <path d="M76 38H244V206Z" fill="#fff" stroke="#6d5a42" stroke-width="5" stroke-linejoin="round" />
           <path d="M76 38V206H244Z" fill="#58ba49" stroke="#6d5a42" stroke-width="5" stroke-linejoin="round" />
